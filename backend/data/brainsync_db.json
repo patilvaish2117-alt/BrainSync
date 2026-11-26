@@ -1,0 +1,398 @@
+{
+  "users": [
+    {
+      "id": "u-admin-1",
+      "email": "admin@brainsync.edu",
+      "passwordHash": "$2b$10$sCTswGMoQ4wSFtr8/CcscudFao.7k4i3vPp13/aZNt.xjEHjRFN6W",
+      "full_name": "Dr. Sarah Mitchell",
+      "avatar_url": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150",
+      "college": "MIT College of Engineering",
+      "branch": "Computer Science & Engineering",
+      "semester": 8,
+      "bio": "Platform Administrator & Faculty Coordinator. Focused on collaborative learning.",
+      "role": "admin",
+      "is_banned": false,
+      "created_at": "2026-01-10T00:00:00.000Z"
+    },
+    {
+      "id": "u-student-1",
+      "email": "aarav@brainsync.edu",
+      "passwordHash": "$2b$10$sCTswGMoQ4wSFtr8/CcscuAfJdpv4VTXEBy2tjy8ieltr1BPidsta",
+      "full_name": "Aarav Sharma",
+      "avatar_url": "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150",
+      "college": "IIT Delhi",
+      "branch": "Computer Science",
+      "semester": 6,
+      "bio": "Passionate about Operating Systems, Algorithms, and Cloud Systems.",
+      "role": "student",
+      "is_banned": false,
+      "created_at": "2026-01-15T00:00:00.000Z"
+    },
+    {
+      "id": "u-student-2",
+      "email": "vaishnavi@brainsync.edu",
+      "passwordHash": "$2b$10$sCTswGMoQ4wSFtr8/CcscuAfJdpv4VTXEBy2tjy8ieltr1BPidsta",
+      "full_name": "Vaishnavi Patil",
+      "avatar_url": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150",
+      "college": "VJTI Mumbai",
+      "branch": "Information Technology",
+      "semester": 6,
+      "bio": "Machine Learning enthusiast, distributed databases explorer.",
+      "role": "student",
+      "is_banned": false,
+      "created_at": "2026-01-18T00:00:00.000Z"
+    },
+    {
+      "id": "u-student-3",
+      "email": "rohan@brainsync.edu",
+      "passwordHash": "$2b$10$sCTswGMoQ4wSFtr8/CcscuAfJdpv4VTXEBy2tjy8ieltr1BPidsta",
+      "full_name": "Rohan Mehta",
+      "avatar_url": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150",
+      "college": "BITS Pilani",
+      "branch": "Electrical & Electronics",
+      "semester": 4,
+      "bio": "Embedded systems, microprocessors and signal processing nerd.",
+      "role": "student",
+      "is_banned": false,
+      "created_at": "2026-02-01T00:00:00.000Z"
+    },
+    {
+      "id": "rec-1795685983983-h38px4",
+      "created_at": "2026-11-26T09:39:43.983Z",
+      "email": "patilvaish2117@gmail.com",
+      "passwordHash": "$2b$10$KLgB9ylea3U5waGxomgTzu7JkdxKy8gnIvpsve8pqk5SA9LxYkrdW",
+      "full_name": "Vaishnavi Patil",
+      "avatar_url": "https://api.dicebear.com/7.x/initials/svg?seed=Vaishnavi%20Patil",
+      "college": "svyasa",
+      "branch": "Computcseer Science & Engineering",
+      "semester": 3,
+      "bio": "BrainSync Student Member",
+      "role": "student",
+      "is_banned": false
+    }
+  ],
+  "groups": [
+    {
+      "id": "g-os-101",
+      "name": "CS301 - Operating Systems Deep Dive",
+      "description": "Study group covering Process Synchronization, Memory Management, Linux Kernels and XV6 implementation.",
+      "subject": "Operating Systems",
+      "is_private": false,
+      "invite_code": "OSDEEP301",
+      "creator_id": "u-student-1",
+      "avatar_url": "https://images.unsplash.com/photo-1518770660439-4636190af475?w=150",
+      "created_at": "2026-02-05T00:00:00.000Z"
+    },
+    {
+      "id": "g-ml-202",
+      "name": "CS450 - Machine Learning & Deep Learning",
+      "description": "Mathematics for ML, Neural Networks, PyTorch projects and interview prep.",
+      "subject": "Machine Learning",
+      "is_private": false,
+      "invite_code": "MLMATH450",
+      "creator_id": "u-student-2",
+      "avatar_url": "https://images.unsplash.com/photo-1620712943543-bcc4688e7485?w=150",
+      "created_at": "2026-02-10T00:00:00.000Z"
+    },
+    {
+      "id": "g-ds-303",
+      "name": "CS502 - Distributed Systems Architecture",
+      "description": "Private research and study group for Raft Consensus, MapReduce, and Microservices architecture.",
+      "subject": "Distributed Systems",
+      "is_private": true,
+      "invite_code": "DIST502S",
+      "creator_id": "u-student-1",
+      "avatar_url": "https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=150",
+      "created_at": "2026-02-12T00:00:00.000Z"
+    }
+  ],
+  "group_members": [
+    {
+      "id": "gm-1",
+      "group_id": "g-os-101",
+      "user_id": "u-student-1",
+      "role": "admin",
+      "joined_at": "2026-02-05T00:00:00.000Z"
+    },
+    {
+      "id": "gm-2",
+      "group_id": "g-os-101",
+      "user_id": "u-student-2",
+      "role": "member",
+      "joined_at": "2026-02-06T00:00:00.000Z"
+    },
+    {
+      "id": "gm-3",
+      "group_id": "g-os-101",
+      "user_id": "u-student-3",
+      "role": "member",
+      "joined_at": "2026-02-07T00:00:00.000Z"
+    },
+    {
+      "id": "gm-4",
+      "group_id": "g-ml-202",
+      "user_id": "u-student-2",
+      "role": "admin",
+      "joined_at": "2026-02-10T00:00:00.000Z"
+    },
+    {
+      "id": "gm-5",
+      "group_id": "g-ml-202",
+      "user_id": "u-student-1",
+      "role": "member",
+      "joined_at": "2026-02-11T00:00:00.000Z"
+    },
+    {
+      "id": "gm-6",
+      "group_id": "g-ds-303",
+      "user_id": "u-student-1",
+      "role": "admin",
+      "joined_at": "2026-02-12T00:00:00.000Z"
+    }
+  ],
+  "group_invitations": [],
+  "group_join_requests": [],
+  "resources": [
+    {
+      "id": "res-1",
+      "title": "Virtual Memory & Page Replacement Cheat Sheet",
+      "description": "Concise 6-page summary covering LRU, FIFO, Clock algorithms, TLB translation and numerical problems with step-by-step solutions.",
+      "subject": "Operating Systems",
+      "semester": 6,
+      "resource_type": "cheatsheet",
+      "storage_path": "sample_virtual_memory_cheatsheet.pdf",
+      "file_url": "/uploads/sample_virtual_memory_cheatsheet.pdf",
+      "file_name": "virtual_memory_cheatsheet.pdf",
+      "file_size": 1420500,
+      "file_mime_type": "application/pdf",
+      "uploader_id": "u-student-1",
+      "group_id": "g-os-101",
+      "download_count": 42,
+      "upvotes_count": 18,
+      "created_at": "2026-02-08T00:00:00.000Z"
+    },
+    {
+      "id": "res-2",
+      "title": "Neural Networks Backpropagation Derivation & Math Notes",
+      "description": "Handwritten annotated notes deriving matrix calculus, gradient descent convergence and cross-entropy loss functions.",
+      "subject": "Machine Learning",
+      "semester": 6,
+      "resource_type": "notes",
+      "storage_path": "sample_backprop_notes.pdf",
+      "file_url": "/uploads/sample_backprop_notes.pdf",
+      "file_name": "backpropagation_notes.pdf",
+      "file_size": 2840000,
+      "file_mime_type": "application/pdf",
+      "uploader_id": "u-student-2",
+      "group_id": "g-ml-202",
+      "download_count": 29,
+      "upvotes_count": 14,
+      "created_at": "2026-02-14T00:00:00.000Z"
+    },
+    {
+      "id": "res-3",
+      "title": "Gate CS 2020-2025 Solved Past Question Papers",
+      "description": "Compiled past exam question bank categorized by chapter with official answer keys and verified explanations.",
+      "subject": "Computer Science",
+      "semester": 6,
+      "resource_type": "past_paper",
+      "storage_path": "sample_gate_papers.pdf",
+      "file_url": "/uploads/sample_gate_papers.pdf",
+      "file_name": "gate_cs_solved_papers.pdf",
+      "file_size": 5120000,
+      "file_mime_type": "application/pdf",
+      "uploader_id": "u-student-3",
+      "group_id": null,
+      "download_count": 85,
+      "upvotes_count": 36,
+      "created_at": "2026-02-16T00:00:00.000Z"
+    }
+  ],
+  "resource_votes": [
+    {
+      "id": "rv-1",
+      "resource_id": "res-1",
+      "user_id": "u-student-2",
+      "vote_type": 1,
+      "created_at": "2026-11-26T09:09:03.833Z"
+    },
+    {
+      "id": "rv-2",
+      "resource_id": "res-1",
+      "user_id": "u-student-3",
+      "vote_type": 1,
+      "created_at": "2026-11-26T09:09:03.833Z"
+    },
+    {
+      "id": "rv-3",
+      "resource_id": "res-2",
+      "user_id": "u-student-1",
+      "vote_type": 1,
+      "created_at": "2026-11-26T09:09:03.833Z"
+    }
+  ],
+  "chat_messages": [
+    {
+      "id": "cm-1",
+      "group_id": "g-os-101",
+      "sender_id": "u-student-1",
+      "message": "Hey everyone! Welcome to the OS group. We are focusing on synchronization primitives this week.",
+      "attachment_url": null,
+      "is_deleted": false,
+      "created_at": "2026-02-20T10:00:00.000Z"
+    },
+    {
+      "id": "cm-2",
+      "group_id": "g-os-101",
+      "sender_id": "u-student-2",
+      "message": "Awesome! Did anyone solve question 4 from Peterson algorithm assignment?",
+      "attachment_url": null,
+      "is_deleted": false,
+      "created_at": "2026-02-20T10:05:00.000Z"
+    },
+    {
+      "id": "cm-3",
+      "group_id": "g-os-101",
+      "sender_id": "u-student-3",
+      "message": "Yes! You have to ensure memory barrier flags are set so compiler optimizations do not reorder instructions.",
+      "attachment_url": null,
+      "is_deleted": false,
+      "created_at": "2026-02-20T10:12:00.000Z"
+    }
+  ],
+  "discussions": [
+    {
+      "id": "d-1",
+      "group_id": "g-os-101",
+      "author_id": "u-student-2",
+      "title": "How does Semaphores implementation differ between Linux kernel and User space POSIX?",
+      "content": "I noticed sem_wait uses futex system call under the hood. Does kernel spin before sleeping or immediately context switch?",
+      "is_resolved": true,
+      "accepted_reply_id": "dr-1",
+      "created_at": "2026-02-21T14:30:00.000Z"
+    }
+  ],
+  "discussion_replies": [
+    {
+      "id": "dr-1",
+      "discussion_id": "d-1",
+      "author_id": "u-student-1",
+      "content": "In modern Linux (GLIBC NPTL), futex checks the atomic integer in user space first using atomic CAS. If uncontended, zero context switches occur! If contended, it falls into sys_futex with FUTEX_WAIT to put the thread on the kernel wait queue.",
+      "created_at": "2026-02-21T15:10:00.000Z"
+    }
+  ],
+  "group_pomodoro_state": [
+    {
+      "group_id": "g-os-101",
+      "host_id": "u-student-1",
+      "mode": "study",
+      "duration_seconds": 1500,
+      "started_at": "2026-11-26T09:09:03.833Z",
+      "is_running": false,
+      "cycle_count": 2,
+      "updated_at": "2026-11-26T09:09:03.833Z"
+    },
+    {
+      "group_id": "g-ml-202",
+      "host_id": "u-student-2",
+      "mode": "study",
+      "duration_seconds": 1500,
+      "started_at": "2026-11-26T09:09:03.833Z",
+      "is_running": false,
+      "cycle_count": 1,
+      "updated_at": "2026-11-26T09:09:03.833Z"
+    },
+    {
+      "group_id": "g-ds-303",
+      "host_id": "u-student-1",
+      "mode": "study",
+      "duration_seconds": 1500,
+      "started_at": "2026-11-26T09:09:03.833Z",
+      "is_running": false,
+      "cycle_count": 1,
+      "updated_at": "2026-11-26T09:09:03.833Z"
+    }
+  ],
+  "study_sessions": [
+    {
+      "id": "ss-1",
+      "group_id": "g-os-101",
+      "creator_id": "u-student-1",
+      "title": "Midterm Exam Review & Deadlock Practice Session",
+      "description": "Solving Bankers algorithm and Resource Allocation Graphs together on Google Meet.",
+      "scheduled_start": "2026-11-28T09:09:03.833Z",
+      "duration_minutes": 90,
+      "meeting_link": "https://meet.google.com/abc-defg-hij",
+      "status": "upcoming",
+      "created_at": "2026-02-22T00:00:00.000Z"
+    }
+  ],
+  "session_rsvps": [
+    {
+      "id": "rsvp-1",
+      "session_id": "ss-1",
+      "user_id": "u-student-1",
+      "status": "going",
+      "created_at": "2026-11-26T09:09:03.833Z"
+    },
+    {
+      "id": "rsvp-2",
+      "session_id": "ss-1",
+      "user_id": "u-student-2",
+      "status": "going",
+      "created_at": "2026-11-26T09:09:03.833Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "notif-1",
+      "user_id": "u-student-2",
+      "actor_id": "u-student-1",
+      "type": "solution_accepted",
+      "title": "Accepted Answer!",
+      "message": "Aarav Sharma accepted your answer in CS301 - Operating Systems.",
+      "link": "/groups/g-os-101?tab=discussions",
+      "is_read": false,
+      "created_at": "2026-02-21T15:30:00.000Z"
+    },
+    {
+      "id": "notif-2",
+      "user_id": "u-student-1",
+      "actor_id": "u-student-2",
+      "type": "resource_upvote",
+      "title": "Resource Upvoted",
+      "message": "Vaishnavi Patil upvoted your Virtual Memory Cheat Sheet.",
+      "link": "/resources/res-1",
+      "is_read": false,
+      "created_at": "2026-02-22T08:00:00.000Z"
+    }
+  ],
+  "reports": [
+    {
+      "id": "rep-1",
+      "reporter_id": "u-student-3",
+      "target_type": "resource",
+      "target_id": "res-1",
+      "reason": "Testing the reporting and moderation queue functionality.",
+      "status": "pending",
+      "reviewer_id": null,
+      "resolution_notes": null,
+      "created_at": "2026-02-24T12:00:00.000Z",
+      "resolved_at": null
+    }
+  ],
+  "audit_logs": [
+    {
+      "id": "aud-1",
+      "admin_id": "u-admin-1",
+      "action": "SYSTEM_INITIALIZATION",
+      "target_type": "system",
+      "target_id": null,
+      "details": {
+        "message": "BrainSync database initialized with seed academic data."
+      },
+      "ip_address": "127.0.0.1",
+      "created_at": "2026-01-10T00:00:00.000Z"
+    }
+  ]
+}
