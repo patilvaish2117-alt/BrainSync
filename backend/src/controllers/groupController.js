@@ -1,6 +1,7 @@
 import { db } from '../config/db.js';
 import { generateInviteCode } from '../utils/helpers.js';
 import { createNotification } from '../utils/notificationHelper.js';
+import { dispatchWebhookEvent } from '../services/webhookService.js';
 
 export const getGroups = (req, res) => {
   const { search, subject, joined } = req.query;
@@ -182,6 +183,14 @@ export const joinGroupByCode = (req, res) => {
     link: `/groups/${group.id}?tab=members`,
   });
 
+  dispatchWebhookEvent('member.joined', {
+    groupId: group.id,
+    groupName: group.name,
+    userId: req.user.id,
+    userName: req.user.full_name,
+    method: 'invite_code',
+  });
+
   res.status(200).json({
     success: true,
     message: `Successfully joined ${group.name}!`,
@@ -208,6 +217,14 @@ export const joinPublicGroup = (req, res) => {
     group_id: group.id,
     user_id: req.user.id,
     role: 'member',
+  });
+
+  dispatchWebhookEvent('member.joined', {
+    groupId: group.id,
+    groupName: group.name,
+    userId: req.user.id,
+    userName: req.user.full_name,
+    method: 'public_join',
   });
 
   res.status(200).json({ success: true, message: `Joined ${group.name} successfully!` });

@@ -1,5 +1,6 @@
 import { db } from '../config/db.js';
 import { createNotification } from '../utils/notificationHelper.js';
+import { dispatchWebhookEvent } from '../services/webhookService.js';
 
 export const getSessions = (req, res) => {
   const { id: groupId } = req.params;
@@ -67,6 +68,17 @@ export const createSession = (req, res) => {
       message: `${req.user.full_name} scheduled "${title}" in ${group?.name}.`,
       link: `/groups/${groupId}?tab=sessions`,
     });
+  });
+
+  dispatchWebhookEvent('session.scheduled', {
+    id: newSession.id,
+    group_id: groupId,
+    group_name: group?.name || 'Study Group',
+    title: newSession.title,
+    scheduled_start: newSession.scheduled_start,
+    duration_minutes: newSession.duration_minutes,
+    meeting_link: newSession.meeting_link,
+    creator: req.user.full_name,
   });
 
   res.status(201).json({

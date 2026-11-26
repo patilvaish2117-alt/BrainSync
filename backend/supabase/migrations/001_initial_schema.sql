@@ -16,10 +16,14 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE OR REPLACE FUNCTION public.is_platform_admin(lookup_user_id UUID)
 RETURNS BOOLEAN
 LANGUAGE plpgsql
+STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF lookup_user_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
   RETURN EXISTS (
     SELECT 1 FROM public.profiles
     WHERE id = lookup_user_id AND role = 'admin' AND is_banned = FALSE
@@ -31,13 +35,20 @@ $$;
 CREATE OR REPLACE FUNCTION public.is_group_member(lookup_group_id UUID, lookup_user_id UUID)
 RETURNS BOOLEAN
 LANGUAGE plpgsql
+STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF lookup_user_id IS NULL OR lookup_group_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
   RETURN EXISTS (
-    SELECT 1 FROM public.group_members
-    WHERE group_id = lookup_group_id AND user_id = lookup_user_id
+    SELECT 1 FROM public.group_members gm
+    JOIN public.profiles p ON p.id = gm.user_id
+    WHERE gm.group_id = lookup_group_id 
+      AND gm.user_id = lookup_user_id
+      AND p.is_banned = FALSE
   );
 END;
 $$;
@@ -46,13 +57,21 @@ $$;
 CREATE OR REPLACE FUNCTION public.is_group_admin(lookup_group_id UUID, lookup_user_id UUID)
 RETURNS BOOLEAN
 LANGUAGE plpgsql
+STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF lookup_user_id IS NULL OR lookup_group_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
   RETURN EXISTS (
-    SELECT 1 FROM public.group_members
-    WHERE group_id = lookup_group_id AND user_id = lookup_user_id AND role = 'admin'
+    SELECT 1 FROM public.group_members gm
+    JOIN public.profiles p ON p.id = gm.user_id
+    WHERE gm.group_id = lookup_group_id 
+      AND gm.user_id = lookup_user_id 
+      AND gm.role = 'admin'
+      AND p.is_banned = FALSE
   );
 END;
 $$;
@@ -131,8 +150,9 @@ CREATE TABLE public.resources (
     description TEXT,
     subject VARCHAR(100) NOT NULL,
     semester SMALLINT CHECK (semester BETWEEN 1 AND 12),
-    resource_type VARCHAR(50) NOT NULL CHECK (resource_type IN ('notes', 'past_paper', 'cheatsheet', 'book', 'assignment')),
+    resource_type VARCHAR(50) NOT NULL CHECK (resource_type IN ('notes', 'past_paper', 'exam_paper', 'cheatsheet', 'book', 'assignment')),
     storage_path TEXT NOT NULL,
+    file_url TEXT,
     file_name VARCHAR(255) NOT NULL,
     file_size BIGINT NOT NULL CHECK (file_size > 0),
     file_mime_type VARCHAR(100) NOT NULL,
@@ -190,12 +210,13 @@ CREATE TABLE public.discussion_replies (
 );
 
 -- Composite Foreign Key: Guarantees that accepted_reply_id strictly belongs to the SAME discussion
--- Uses PostgreSQL 15+ column-list ON DELETE SET NULL so only accepted_reply_id is set to NULL
+-- Uses PostgreSQL 15+ column-list ON DELETE SET NULL with deferred evaluation for safe cascade deletes
 ALTER TABLE public.discussions
 ADD CONSTRAINT fk_discussions_accepted_reply_composite
 FOREIGN KEY (accepted_reply_id, id)
 REFERENCES public.discussion_replies(id, discussion_id)
-ON DELETE SET NULL (accepted_reply_id);
+ON DELETE SET NULL (accepted_reply_id)
+DEFERRABLE INITIALLY DEFERRED;
 
 -- Table 11: Synchronized Group Pomodoro State
 CREATE TABLE public.group_pomodoro_state (
@@ -241,8 +262,8 @@ CREATE TABLE public.notifications (
     actor_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     type VARCHAR(50) NOT NULL CHECK (type IN (
         'group_invite', 'join_request', 'join_approved', 'join_rejected',
-        'new_reply', 'solution_accepted', 'session_reminder',
-        'resource_upvote', 'report_resolved', 'admin_notice'
+        'member_joined', 'new_reply', 'discussion_reply', 'solution_accepted',
+        'session_reminder', 'resource_upvote', 'report_resolved', 'admin_notice'
     )),
     title VARCHAR(150) NOT NULL,
     message TEXT NOT NULL,
@@ -255,7 +276,7 @@ CREATE TABLE public.notifications (
 CREATE TABLE public.reports (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     reporter_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-    target_type VARCHAR(20) NOT NULL CHECK (target_type IN ('user', 'group', 'resource', 'discussion')),
+    target_type VARCHAR(20) NOT NULL CHECK (target_type IN ('user', 'group', 'resource', 'discussion', 'message', 'reply')),
     target_id UUID NOT NULL,
     reason TEXT NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'reviewed', 'resolved', 'dismissed')),
@@ -268,12 +289,54 @@ CREATE TABLE public.reports (
 -- Table 16: Platform Admin Audit Logs
 CREATE TABLE public.audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    admin_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    admin_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     action VARCHAR(100) NOT NULL,
     target_type VARCHAR(50) NOT NULL,
     target_id UUID,
     details JSONB NOT NULL DEFAULT '{}'::jsonb,
     ip_address VARCHAR(45),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Table 17: External Developer API Keys (Requirement 7)
+CREATE TABLE public.api_keys (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    key_hash VARCHAR(64) NOT NULL UNIQUE,
+    key_prefix VARCHAR(16) NOT NULL,
+    scopes TEXT[] NOT NULL DEFAULT ARRAY['read', 'write'],
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    last_used_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Table 18: Registered Event Webhooks (Requirement 6)
+CREATE TABLE public.webhooks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    url TEXT NOT NULL,
+    description VARCHAR(255),
+    secret VARCHAR(64) NOT NULL,
+    events TEXT[] NOT NULL DEFAULT ARRAY['resource.created', 'discussion.created', 'session.scheduled', 'member.joined'],
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Table 19: Webhook Delivery & Retry Audit Ledger (Requirement 6)
+CREATE TABLE public.webhook_deliveries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    webhook_id UUID NOT NULL REFERENCES public.webhooks(id) ON DELETE CASCADE,
+    event VARCHAR(50) NOT NULL,
+    payload JSONB NOT NULL,
+    response_status SMALLINT,
+    response_body TEXT,
+    attempt SMALLINT NOT NULL DEFAULT 1,
+    success BOOLEAN NOT NULL DEFAULT FALSE,
+    error_message TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -295,18 +358,24 @@ WHERE status = 'pending';
 CREATE INDEX idx_profiles_role ON public.profiles(role);
 CREATE INDEX idx_groups_subject ON public.groups(subject);
 CREATE INDEX idx_groups_creator ON public.groups(creator_id);
+CREATE INDEX idx_groups_is_private ON public.groups(is_private);
 CREATE INDEX idx_group_members_user ON public.group_members(user_id);
 CREATE INDEX idx_group_members_group ON public.group_members(group_id);
+CREATE INDEX idx_group_invitations_invitee ON public.group_invitations(invitee_id, status);
+CREATE INDEX idx_group_join_requests_user ON public.group_join_requests(user_id, status);
 CREATE INDEX idx_resources_group ON public.resources(group_id);
 CREATE INDEX idx_resources_uploader ON public.resources(uploader_id);
 CREATE INDEX idx_resources_subject ON public.resources(subject);
 CREATE INDEX idx_resources_semester ON public.resources(semester);
+CREATE INDEX idx_resources_type ON public.resources(resource_type);
 CREATE INDEX idx_resources_upvotes ON public.resources(upvotes_count DESC);
+CREATE INDEX idx_resource_votes_user ON public.resource_votes(user_id);
 CREATE INDEX idx_chat_messages_history ON public.chat_messages(group_id, created_at DESC);
 CREATE INDEX idx_discussions_group ON public.discussions(group_id, created_at DESC);
 CREATE INDEX idx_discussion_replies_parent ON public.discussion_replies(discussion_id, created_at ASC);
 CREATE INDEX idx_study_sessions_group_time ON public.study_sessions(group_id, scheduled_start);
 CREATE INDEX idx_session_rsvps_session ON public.session_rsvps(session_id);
+CREATE INDEX idx_session_rsvps_user ON public.session_rsvps(user_id);
 CREATE INDEX idx_notifications_user_unread ON public.notifications(user_id, is_read, created_at DESC);
 CREATE INDEX idx_reports_status ON public.reports(status, created_at DESC);
 CREATE INDEX idx_audit_logs_timeline ON public.audit_logs(created_at DESC);
@@ -335,7 +404,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE TRIGGER on_auth_user_created
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
 AFTER INSERT ON auth.users
 FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
@@ -347,21 +417,33 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  IF NOT public.is_platform_admin(auth.uid()) THEN
-    IF NEW.role IS DISTINCT FROM OLD.role THEN
-      RAISE EXCEPTION 'Unauthorized: Ordinary students cannot modify platform role assignments.';
-    END IF;
-    IF NEW.is_banned IS DISTINCT FROM OLD.is_banned THEN
-      RAISE EXCEPTION 'Unauthorized: Ordinary students cannot alter moderation or ban status.';
+  IF auth.uid() IS NOT NULL AND NOT public.is_platform_admin(auth.uid()) THEN
+    IF TG_OP = 'INSERT' THEN
+      IF NEW.role = 'admin' THEN
+        RAISE EXCEPTION 'Unauthorized: Ordinary students cannot assign platform admin role.';
+      END IF;
+      IF NEW.is_banned = TRUE THEN
+        RAISE EXCEPTION 'Unauthorized: Ordinary students cannot modify ban status.';
+      END IF;
+    ELSIF TG_OP = 'UPDATE' THEN
+      IF NEW.role IS DISTINCT FROM OLD.role THEN
+        RAISE EXCEPTION 'Unauthorized: Ordinary students cannot modify platform role assignments.';
+      END IF;
+      IF NEW.is_banned IS DISTINCT FROM OLD.is_banned THEN
+        RAISE EXCEPTION 'Unauthorized: Ordinary students cannot alter moderation or ban status.';
+      END IF;
     END IF;
   END IF;
-  NEW.updated_at = pg_catalog.now();
+  IF TG_OP = 'UPDATE' THEN
+    NEW.updated_at = pg_catalog.now();
+  END IF;
   RETURN NEW;
 END;
 $$;
 
-CREATE OR REPLACE TRIGGER trg_protect_profile_privileges
-BEFORE UPDATE ON public.profiles
+DROP TRIGGER IF EXISTS trg_protect_profile_privileges ON public.profiles;
+CREATE TRIGGER trg_protect_profile_privileges
+BEFORE INSERT OR UPDATE ON public.profiles
 FOR EACH ROW EXECUTE FUNCTION public.protect_profile_privileges();
 
 -- 4.3. Atomic Resource Upvotes Count Maintenance
@@ -372,26 +454,154 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  UPDATE public.resources
-  SET upvotes_count = COALESCE((
-    SELECT pg_catalog.sum(vote_type)
-    FROM public.resource_votes
-    WHERE resource_id = COALESCE(NEW.resource_id, OLD.resource_id)
-  ), 0)
-  WHERE id = COALESCE(NEW.resource_id, OLD.resource_id);
+  IF TG_OP = 'DELETE' THEN
+    UPDATE public.resources
+    SET upvotes_count = COALESCE((
+      SELECT pg_catalog.sum(vote_type)
+      FROM public.resource_votes
+      WHERE resource_id = OLD.resource_id
+    ), 0)
+    WHERE id = OLD.resource_id;
+    RETURN OLD;
+  ELSIF TG_OP = 'UPDATE' THEN
+    IF OLD.resource_id IS DISTINCT FROM NEW.resource_id THEN
+      UPDATE public.resources
+      SET upvotes_count = COALESCE((
+        SELECT pg_catalog.sum(vote_type)
+        FROM public.resource_votes
+        WHERE resource_id = OLD.resource_id
+      ), 0)
+      WHERE id = OLD.resource_id;
+    END IF;
+    UPDATE public.resources
+    SET upvotes_count = COALESCE((
+      SELECT pg_catalog.sum(vote_type)
+      FROM public.resource_votes
+      WHERE resource_id = NEW.resource_id
+    ), 0)
+    WHERE id = NEW.resource_id;
+    RETURN NEW;
+  ELSIF TG_OP = 'INSERT' THEN
+    UPDATE public.resources
+    SET upvotes_count = COALESCE((
+      SELECT pg_catalog.sum(vote_type)
+      FROM public.resource_votes
+      WHERE resource_id = NEW.resource_id
+    ), 0)
+    WHERE id = NEW.resource_id;
+    RETURN NEW;
+  END IF;
   RETURN NULL;
 END;
 $$;
 
-CREATE OR REPLACE TRIGGER trg_sync_resource_upvotes
+DROP TRIGGER IF EXISTS trg_sync_resource_upvotes ON public.resource_votes;
+CREATE TRIGGER trg_sync_resource_upvotes
 AFTER INSERT OR UPDATE OR DELETE ON public.resource_votes
 FOR EACH ROW EXECUTE FUNCTION public.sync_resource_upvotes();
+
+-- 4.4. Automatic Creator Group Admin Assignment & Pomodoro State Initialization
+CREATE OR REPLACE FUNCTION public.handle_new_group()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  -- Automatically assign the creator as the first group admin in group_members
+  IF NEW.creator_id IS NOT NULL THEN
+    INSERT INTO public.group_members (group_id, user_id, role)
+    VALUES (NEW.id, NEW.creator_id, 'admin')
+    ON CONFLICT (group_id, user_id) DO UPDATE SET role = 'admin';
+
+    -- Initialize synchronized Pomodoro state with creator as host
+    INSERT INTO public.group_pomodoro_state (group_id, host_id, mode, duration_seconds, is_running, cycle_count)
+    VALUES (NEW.id, NEW.creator_id, 'study', 1500, FALSE, 1)
+    ON CONFLICT (group_id) DO NOTHING;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_on_group_created ON public.groups;
+CREATE TRIGGER trg_on_group_created
+AFTER INSERT ON public.groups
+FOR EACH ROW EXECUTE FUNCTION public.handle_new_group();
+
+-- 4.5. Prevent Ordinary Members from Elevating to Group Admin
+CREATE OR REPLACE FUNCTION public.protect_group_member_role()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.role = 'admin' AND (TG_OP = 'INSERT' OR OLD.role IS DISTINCT FROM NEW.role) THEN
+    IF auth.uid() IS NOT NULL THEN
+      IF NOT (
+        public.is_group_admin(NEW.group_id, auth.uid())
+        OR public.is_platform_admin(auth.uid())
+        OR EXISTS (SELECT 1 FROM public.groups WHERE id = NEW.group_id AND creator_id = auth.uid())
+      ) THEN
+        RAISE EXCEPTION 'Unauthorized: Ordinary members cannot assign or elevate to group admin.';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_protect_group_member_role ON public.group_members;
+CREATE TRIGGER trg_protect_group_member_role
+BEFORE INSERT OR UPDATE ON public.group_members
+FOR EACH ROW EXECUTE FUNCTION public.protect_group_member_role();
+
+-- 4.6. Generic Updated_At Timestamp Maintenance
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at = pg_catalog.now();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_groups_updated_at ON public.groups;
+CREATE TRIGGER trg_groups_updated_at
+BEFORE UPDATE ON public.groups
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_resources_updated_at ON public.resources;
+CREATE TRIGGER trg_resources_updated_at
+BEFORE UPDATE ON public.resources
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_discussions_updated_at ON public.discussions;
+CREATE TRIGGER trg_discussions_updated_at
+BEFORE UPDATE ON public.discussions
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_discussion_replies_updated_at ON public.discussion_replies;
+CREATE TRIGGER trg_discussion_replies_updated_at
+BEFORE UPDATE ON public.discussion_replies
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_pomodoro_updated_at ON public.group_pomodoro_state;
+CREATE TRIGGER trg_pomodoro_updated_at
+BEFORE UPDATE ON public.group_pomodoro_state
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_study_sessions_updated_at ON public.study_sessions;
+CREATE TRIGGER trg_study_sessions_updated_at
+BEFORE UPDATE ON public.study_sessions
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 -- ==============================================================================
 -- 5. ROW LEVEL SECURITY (RLS) POLICIES
 -- ==============================================================================
 
--- Enable RLS across all 16 tables
+-- Enable RLS across all tables
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.groups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.group_members ENABLE ROW LEVEL SECURITY;
@@ -408,6 +618,9 @@ ALTER TABLE public.session_rsvps ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.api_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.webhooks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.webhook_deliveries ENABLE ROW LEVEL SECURITY;
 
 -- ------------------------------------------------------------------------------
 -- 5.1. Profiles Policies
@@ -422,6 +635,11 @@ ON public.profiles FOR UPDATE
 TO authenticated
 USING (id = auth.uid() OR public.is_platform_admin(auth.uid()))
 WITH CHECK (id = auth.uid() OR public.is_platform_admin(auth.uid()));
+
+CREATE POLICY "profiles_delete_admin"
+ON public.profiles FOR DELETE
+TO authenticated
+USING (public.is_platform_admin(auth.uid()));
 
 -- ------------------------------------------------------------------------------
 -- 5.2. Groups Policies
@@ -444,6 +662,10 @@ CREATE POLICY "groups_update_admin"
 ON public.groups FOR UPDATE
 TO authenticated
 USING (
+  public.is_group_admin(id, auth.uid()) 
+  OR public.is_platform_admin(auth.uid())
+)
+WITH CHECK (
   public.is_group_admin(id, auth.uid()) 
   OR public.is_platform_admin(auth.uid())
 );
@@ -475,9 +697,29 @@ WITH CHECK (
   (
     user_id = auth.uid() 
     AND role = 'member' 
-    AND (SELECT is_private FROM public.groups WHERE id = group_id) = FALSE
+    AND (
+      (SELECT is_private FROM public.groups WHERE id = group_id) = FALSE
+      OR EXISTS (
+        SELECT 1 FROM public.group_invitations gi
+        WHERE gi.group_id = group_members.group_id 
+          AND gi.invitee_id = auth.uid() 
+          AND gi.status = 'pending'
+      )
+    )
   )
   OR public.is_group_admin(group_id, auth.uid())
+  OR public.is_platform_admin(auth.uid())
+);
+
+CREATE POLICY "group_members_update_admin"
+ON public.group_members FOR UPDATE
+TO authenticated
+USING (
+  public.is_group_admin(group_id, auth.uid())
+  OR public.is_platform_admin(auth.uid())
+)
+WITH CHECK (
+  public.is_group_admin(group_id, auth.uid())
   OR public.is_platform_admin(auth.uid())
 );
 
@@ -518,6 +760,21 @@ USING (
   invitee_id = auth.uid() 
   OR public.is_group_admin(group_id, auth.uid()) 
   OR public.is_platform_admin(auth.uid())
+)
+WITH CHECK (
+  invitee_id = auth.uid() 
+  OR public.is_group_admin(group_id, auth.uid()) 
+  OR public.is_platform_admin(auth.uid())
+);
+
+CREATE POLICY "group_invitations_delete"
+ON public.group_invitations FOR DELETE
+TO authenticated
+USING (
+  inviter_id = auth.uid()
+  OR invitee_id = auth.uid()
+  OR public.is_group_admin(group_id, auth.uid())
+  OR public.is_platform_admin(auth.uid())
 );
 
 -- ------------------------------------------------------------------------------
@@ -535,13 +792,30 @@ USING (
 CREATE POLICY "group_join_requests_insert"
 ON public.group_join_requests FOR INSERT
 TO authenticated
-WITH CHECK (user_id = auth.uid());
+WITH CHECK (
+  user_id = auth.uid()
+  AND status = 'pending'
+  AND NOT public.is_group_member(group_id, auth.uid())
+);
 
 CREATE POLICY "group_join_requests_update"
 ON public.group_join_requests FOR UPDATE
 TO authenticated
 USING (
   public.is_group_admin(group_id, auth.uid()) 
+  OR public.is_platform_admin(auth.uid())
+)
+WITH CHECK (
+  public.is_group_admin(group_id, auth.uid()) 
+  OR public.is_platform_admin(auth.uid())
+);
+
+CREATE POLICY "group_join_requests_delete"
+ON public.group_join_requests FOR DELETE
+TO authenticated
+USING (
+  user_id = auth.uid()
+  OR public.is_group_admin(group_id, auth.uid())
   OR public.is_platform_admin(auth.uid())
 );
 
@@ -572,6 +846,11 @@ USING (
   uploader_id = auth.uid()
   OR (group_id IS NOT NULL AND public.is_group_admin(group_id, auth.uid()))
   OR public.is_platform_admin(auth.uid())
+)
+WITH CHECK (
+  uploader_id = auth.uid()
+  OR (group_id IS NOT NULL AND public.is_group_admin(group_id, auth.uid()))
+  OR public.is_platform_admin(auth.uid())
 );
 
 CREATE POLICY "resources_delete_owner_or_admin"
@@ -589,7 +868,11 @@ USING (
 CREATE POLICY "resource_votes_select"
 ON public.resource_votes FOR SELECT
 TO authenticated
-USING (true);
+USING (
+  (SELECT group_id FROM public.resources WHERE id = resource_id) IS NULL
+  OR public.is_group_member((SELECT group_id FROM public.resources WHERE id = resource_id), auth.uid())
+  OR public.is_platform_admin(auth.uid())
+);
 
 CREATE POLICY "resource_votes_insert_self"
 ON public.resource_votes FOR INSERT
@@ -607,7 +890,14 @@ CREATE POLICY "resource_votes_update_self"
 ON public.resource_votes FOR UPDATE
 TO authenticated
 USING (user_id = auth.uid())
-WITH CHECK (user_id = auth.uid());
+WITH CHECK (
+  user_id = auth.uid()
+  AND (
+    (SELECT group_id FROM public.resources WHERE id = resource_id) IS NULL
+    OR public.is_group_member((SELECT group_id FROM public.resources WHERE id = resource_id), auth.uid())
+    OR public.is_platform_admin(auth.uid())
+  )
+);
 
 CREATE POLICY "resource_votes_delete_self"
 ON public.resource_votes FOR DELETE
@@ -640,6 +930,20 @@ USING (
   sender_id = auth.uid()
   OR public.is_group_admin(group_id, auth.uid())
   OR public.is_platform_admin(auth.uid())
+)
+WITH CHECK (
+  sender_id = auth.uid()
+  OR public.is_group_admin(group_id, auth.uid())
+  OR public.is_platform_admin(auth.uid())
+);
+
+CREATE POLICY "chat_messages_delete_owner_or_admin"
+ON public.chat_messages FOR DELETE
+TO authenticated
+USING (
+  sender_id = auth.uid()
+  OR public.is_group_admin(group_id, auth.uid())
+  OR public.is_platform_admin(auth.uid())
 );
 
 -- ------------------------------------------------------------------------------
@@ -665,6 +969,11 @@ CREATE POLICY "discussions_update_author_or_admin"
 ON public.discussions FOR UPDATE
 TO authenticated
 USING (
+  author_id = auth.uid()
+  OR public.is_group_admin(group_id, auth.uid())
+  OR public.is_platform_admin(auth.uid())
+)
+WITH CHECK (
   author_id = auth.uid()
   OR public.is_group_admin(group_id, auth.uid())
   OR public.is_platform_admin(auth.uid())
@@ -709,6 +1018,18 @@ ON public.discussion_replies FOR UPDATE
 TO authenticated
 USING (
   author_id = auth.uid()
+  OR public.is_group_admin(
+    (SELECT group_id FROM public.discussions WHERE id = discussion_id),
+    auth.uid()
+  )
+  OR public.is_platform_admin(auth.uid())
+)
+WITH CHECK (
+  author_id = auth.uid()
+  OR public.is_group_admin(
+    (SELECT group_id FROM public.discussions WHERE id = discussion_id),
+    auth.uid()
+  )
   OR public.is_platform_admin(auth.uid())
 );
 
@@ -735,8 +1056,16 @@ USING (
   OR public.is_platform_admin(auth.uid())
 );
 
-CREATE POLICY "pomodoro_upsert_members"
-ON public.group_pomodoro_state FOR ALL
+CREATE POLICY "pomodoro_insert_members"
+ON public.group_pomodoro_state FOR INSERT
+TO authenticated
+WITH CHECK (
+  public.is_group_member(group_id, auth.uid())
+  OR public.is_platform_admin(auth.uid())
+);
+
+CREATE POLICY "pomodoro_update_members"
+ON public.group_pomodoro_state FOR UPDATE
 TO authenticated
 USING (
   public.is_group_member(group_id, auth.uid())
@@ -773,6 +1102,11 @@ USING (
   creator_id = auth.uid()
   OR public.is_group_admin(group_id, auth.uid())
   OR public.is_platform_admin(auth.uid())
+)
+WITH CHECK (
+  creator_id = auth.uid()
+  OR public.is_group_admin(group_id, auth.uid())
+  OR public.is_platform_admin(auth.uid())
 );
 
 CREATE POLICY "study_sessions_delete_creator_or_admin"
@@ -787,26 +1121,53 @@ USING (
 -- ------------------------------------------------------------------------------
 -- 5.13. Session RSVPs Policies
 -- ------------------------------------------------------------------------------
-CREATE POLICY "session_rsvps_select_all"
+CREATE POLICY "session_rsvps_select_members"
 ON public.session_rsvps FOR SELECT
 TO authenticated
-USING (true);
+USING (
+  EXISTS (
+    SELECT 1 FROM public.study_sessions s
+    WHERE s.id = session_rsvps.session_id
+      AND (public.is_group_member(s.group_id, auth.uid()) OR public.is_platform_admin(auth.uid()))
+  )
+);
 
-CREATE POLICY "session_rsvps_insert_self"
+CREATE POLICY "session_rsvps_insert_members"
 ON public.session_rsvps FOR INSERT
 TO authenticated
-WITH CHECK (user_id = auth.uid());
+WITH CHECK (
+  user_id = auth.uid()
+  AND EXISTS (
+    SELECT 1 FROM public.study_sessions s
+    WHERE s.id = session_rsvps.session_id
+      AND (public.is_group_member(s.group_id, auth.uid()) OR public.is_platform_admin(auth.uid()))
+  )
+);
 
 CREATE POLICY "session_rsvps_update_self"
 ON public.session_rsvps FOR UPDATE
 TO authenticated
 USING (user_id = auth.uid())
-WITH CHECK (user_id = auth.uid());
+WITH CHECK (
+  user_id = auth.uid()
+  AND EXISTS (
+    SELECT 1 FROM public.study_sessions s
+    WHERE s.id = session_rsvps.session_id
+      AND (public.is_group_member(s.group_id, auth.uid()) OR public.is_platform_admin(auth.uid()))
+  )
+);
 
-CREATE POLICY "session_rsvps_delete_self"
+CREATE POLICY "session_rsvps_delete_self_or_admin"
 ON public.session_rsvps FOR DELETE
 TO authenticated
-USING (user_id = auth.uid());
+USING (
+  user_id = auth.uid()
+  OR EXISTS (
+    SELECT 1 FROM public.study_sessions s
+    WHERE s.id = session_rsvps.session_id
+      AND (public.is_group_admin(s.group_id, auth.uid()) OR public.is_platform_admin(auth.uid()))
+  )
+);
 
 -- ------------------------------------------------------------------------------
 -- 5.14. Notifications Policies
@@ -816,11 +1177,24 @@ ON public.notifications FOR SELECT
 TO authenticated
 USING (user_id = auth.uid());
 
+CREATE POLICY "notifications_insert_authorized"
+ON public.notifications FOR INSERT
+TO authenticated
+WITH CHECK (
+  actor_id = auth.uid()
+  OR public.is_platform_admin(auth.uid())
+);
+
 CREATE POLICY "notifications_update_self"
 ON public.notifications FOR UPDATE
 TO authenticated
 USING (user_id = auth.uid())
 WITH CHECK (user_id = auth.uid());
+
+CREATE POLICY "notifications_delete_self"
+ON public.notifications FOR DELETE
+TO authenticated
+USING (user_id = auth.uid());
 
 -- ------------------------------------------------------------------------------
 -- 5.15. Reports Policies
@@ -836,7 +1210,10 @@ USING (
 CREATE POLICY "reports_insert_self"
 ON public.reports FOR INSERT
 TO authenticated
-WITH CHECK (reporter_id = auth.uid());
+WITH CHECK (
+  reporter_id = auth.uid()
+  AND status = 'pending'
+);
 
 CREATE POLICY "reports_update_admin"
 ON public.reports FOR UPDATE
@@ -844,8 +1221,13 @@ TO authenticated
 USING (public.is_platform_admin(auth.uid()))
 WITH CHECK (public.is_platform_admin(auth.uid()));
 
+CREATE POLICY "reports_delete_admin"
+ON public.reports FOR DELETE
+TO authenticated
+USING (public.is_platform_admin(auth.uid()));
+
 -- ------------------------------------------------------------------------------
--- 5.16. Audit Logs Policies (Strictly Admin Access Only)
+-- 5.16. Audit Logs Policies (Strictly Admin Access Only, Immutable Log Trail)
 -- ------------------------------------------------------------------------------
 CREATE POLICY "audit_logs_select_admin"
 ON public.audit_logs FOR SELECT
@@ -855,4 +1237,110 @@ USING (public.is_platform_admin(auth.uid()));
 CREATE POLICY "audit_logs_insert_admin"
 ON public.audit_logs FOR INSERT
 TO authenticated
-WITH CHECK (public.is_platform_admin(auth.uid()));
+WITH CHECK (
+  public.is_platform_admin(auth.uid())
+  AND admin_id = auth.uid()
+);
+
+-- ------------------------------------------------------------------------------
+-- 5.17. API Keys Policies (Requirement 7: Secure Developer Access)
+-- ------------------------------------------------------------------------------
+CREATE POLICY "api_keys_select_own"
+ON public.api_keys FOR SELECT
+TO authenticated
+USING (user_id = auth.uid() OR public.is_platform_admin(auth.uid()));
+
+CREATE POLICY "api_keys_insert_own"
+ON public.api_keys FOR INSERT
+TO authenticated
+WITH CHECK (user_id = auth.uid() OR public.is_platform_admin(auth.uid()));
+
+CREATE POLICY "api_keys_update_own"
+ON public.api_keys FOR UPDATE
+TO authenticated
+USING (user_id = auth.uid() OR public.is_platform_admin(auth.uid()))
+WITH CHECK (user_id = auth.uid() OR public.is_platform_admin(auth.uid()));
+
+CREATE POLICY "api_keys_delete_own"
+ON public.api_keys FOR DELETE
+TO authenticated
+USING (user_id = auth.uid() OR public.is_platform_admin(auth.uid()));
+
+-- ------------------------------------------------------------------------------
+-- 5.18. Webhooks Policies (Requirement 6: External Event Webhooks)
+-- ------------------------------------------------------------------------------
+CREATE POLICY "webhooks_select_own"
+ON public.webhooks FOR SELECT
+TO authenticated
+USING (user_id = auth.uid() OR public.is_platform_admin(auth.uid()));
+
+CREATE POLICY "webhooks_insert_own"
+ON public.webhooks FOR INSERT
+TO authenticated
+WITH CHECK (user_id = auth.uid() OR public.is_platform_admin(auth.uid()));
+
+CREATE POLICY "webhooks_update_own"
+ON public.webhooks FOR UPDATE
+TO authenticated
+USING (user_id = auth.uid() OR public.is_platform_admin(auth.uid()))
+WITH CHECK (user_id = auth.uid() OR public.is_platform_admin(auth.uid()));
+
+CREATE POLICY "webhooks_delete_own"
+ON public.webhooks FOR DELETE
+TO authenticated
+USING (user_id = auth.uid() OR public.is_platform_admin(auth.uid()));
+
+-- ------------------------------------------------------------------------------
+-- 5.19. Webhook Deliveries Policies
+-- ------------------------------------------------------------------------------
+CREATE POLICY "webhook_deliveries_select_own"
+ON public.webhook_deliveries FOR SELECT
+TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.webhooks w
+    WHERE w.id = webhook_deliveries.webhook_id
+      AND (w.user_id = auth.uid() OR public.is_platform_admin(auth.uid()))
+  )
+);
+
+CREATE POLICY "webhook_deliveries_insert_service"
+ON public.webhook_deliveries FOR INSERT
+TO authenticated
+WITH CHECK (
+  EXISTS (
+    SELECT 1 FROM public.webhooks w
+    WHERE w.id = webhook_deliveries.webhook_id
+      AND (w.user_id = auth.uid() OR public.is_platform_admin(auth.uid()))
+  )
+);
+
+-- ==============================================================================
+-- 6. RPC HELPER FUNCTIONS & SUPABASE REALTIME CONFIGURATION
+-- ==============================================================================
+
+-- Atomically increment resource download count
+CREATE OR REPLACE FUNCTION public.increment_resource_downloads(target_resource_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE public.resources
+  SET download_count = download_count + 1
+  WHERE id = target_resource_id;
+END;
+$$;
+
+-- Enable Realtime publication safely for collaborative tables
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.chat_messages;
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.group_pomodoro_state;
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+  END IF;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;

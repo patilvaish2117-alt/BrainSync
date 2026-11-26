@@ -17,6 +17,12 @@ import sessionRoutes from './routes/sessionRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
+import webhookRoutes from './routes/webhookRoutes.js';
+import apiKeyRoutes from './routes/apiKeyRoutes.js';
+import v1Routes from './routes/v1/index.js';
+import swaggerUi from 'swagger-ui-express';
+import swaggerDocument from './docs/swagger.js';
 import errorHandler from './middlewares/errorHandler.js';
 import './config/db.js';
 
@@ -54,7 +60,7 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key', 'x-api-key'],
   })
 );
 
@@ -79,11 +85,21 @@ const limiter = rateLimit({
 
 app.use('/api', limiter);
 
-// 6. Application Routes
+// 6. Interactive OpenAPI / Swagger Documentation
+app.get('/api/docs/swagger.json', (req, res) => res.json(swaggerDocument));
+app.get('/api/v1/openapi.json', (req, res) => res.json(swaggerDocument));
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+
+// 7. REST API Routes
+app.use('/api/v1', v1Routes);
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/groups', groupRoutes);
 app.use('/api/resources', resourceRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/webhooks', webhookRoutes);
+app.use('/api/api-keys', apiKeyRoutes);
 app.use('/api', chatRoutes);
 app.use('/api', discussionRoutes);
 app.use('/api', pomodoroRoutes);
@@ -97,7 +113,8 @@ app.get('/', (req, res) => {
   res.status(200).json({
     name: 'BrainSync Platform API',
     version: '1.0.0',
-    documentation: '/api/health',
+    documentation: '/api-docs',
+    v1_base: '/api/v1',
     status: 'online',
   });
 });

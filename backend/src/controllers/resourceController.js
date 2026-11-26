@@ -2,27 +2,30 @@ import fs from 'fs';
 import path from 'path';
 import { db } from '../config/db.js';
 import { createNotification } from '../utils/notificationHelper.js';
+import { dispatchWebhookEvent } from '../services/webhookService.js';
 
 export const getResources = (req, res) => {
-  const { search, subject, semester, type, groupId, sort } = req.query;
-  const userId = req.user.id;
+  const { search, subject, semester, type, resource_type, groupId, group_id, sort } = req.query;
+  const userId = req.user?.id;
 
   let resources = db.table('resources').find();
 
-  if (groupId) {
-    resources = resources.filter((r) => r.group_id === groupId);
+  const targetGroupId = groupId || group_id;
+  if (targetGroupId) {
+    resources = resources.filter((r) => r.group_id === targetGroupId);
   }
 
-  if (subject && subject !== 'All') {
+  if (subject && subject !== 'All' && subject !== 'All Subjects') {
     resources = resources.filter((r) => r.subject.toLowerCase() === subject.toLowerCase());
   }
 
-  if (semester && semester !== 'All') {
+  if (semester && semester !== 'All' && semester !== 'All Semesters') {
     resources = resources.filter((r) => r.semester === Number(semester));
   }
 
-  if (type && type !== 'All') {
-    resources = resources.filter((r) => r.resource_type.toLowerCase() === type.toLowerCase());
+  const targetType = type || resource_type;
+  if (targetType && targetType !== 'All' && targetType !== 'All Types') {
+    resources = resources.filter((r) => r.resource_type.toLowerCase() === targetType.toLowerCase());
   }
 
   if (search) {
@@ -43,11 +46,12 @@ export const getResources = (req, res) => {
   const enriched = resources.map((r) => {
     const uploader = db.table('users').findById(r.uploader_id);
     const group = r.group_id ? db.table('groups').findById(r.group_id) : null;
-    const userVote = db.table('resource_votes').findOne((v) => v.resource_id === r.id && v.user_id === userId);
+    const userVote = userId ? db.table('resource_votes').findOne((v) => v.resource_id === r.id && v.user_id === userId) : null;
 
     return {
       ...r,
       uploaderName: uploader?.full_name || 'Anonymous Student',
+      author_name: uploader?.full_name || 'Anonymous Student',
       uploaderAvatar: uploader?.avatar_url,
       groupName: group?.name || 'Global Library',
       userVote: userVote ? userVote.vote_type : 0,
@@ -58,8 +62,13 @@ export const getResources = (req, res) => {
 };
 
 export const uploadResource = (req, res) => {
-  const { title, description, subject, semester, resource_type, group_id } = req.body;
-  const file = req.file;
+  const { title, description, subject, semester, resource_type, group_id, file_name, file_size, file_mime_type, file_url } = req.body;
+  const file = req.file || (file_name ? {
+    filename: file_name,
+    originalname: file_name,
+    size: Number(file_size) || 1024,
+    mimetype: file_mime_type || 'application/pdf',
+  } : null);
 
   if (!title || !subject) {
     return res.status(400).json({ success: false, error: 'Title and subject are required.' });
@@ -93,6 +102,17 @@ export const uploadResource = (req, res) => {
     upvotes_count: 0,
   });
 
+  // Dispatch webhook event
+  dispatchWebhookEvent('resource.created', {
+    id: newResource.id,
+    title: newResource.title,
+    subject: newResource.subject,
+    resource_type: newResource.resource_type,
+    file_name: newResource.file_name,
+    uploader: req.user.full_name,
+    file_url: newResource.file_url,
+  });
+
   res.status(201).json({
     success: true,
     message: 'Study resource uploaded successfully!',
@@ -115,6 +135,7 @@ export const getResourceById = (req, res) => {
     resource: {
       ...resource,
       uploaderName: uploader?.full_name || 'Anonymous Student',
+      author_name: uploader?.full_name || 'Anonymous Student',
       uploaderAvatar: uploader?.avatar_url,
       groupName: group?.name || 'Global Library',
       userVote: userVote ? userVote.vote_type : 0,

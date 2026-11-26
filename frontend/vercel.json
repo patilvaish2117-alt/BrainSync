@@ -1,7 +1,23 @@
 {
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/api/:match*",
+      "destination": "https://brainsync-backend.onrender.com/api/:match*"
+    },
+    {
+      "source": "/uploads/:match*",
+      "destination": "https://brainsync-backend.onrender.com/uploads/:match*"
+    },
+    {
+      "source": "/api-docs/:match*",
+      "destination": "https://brainsync-backend.onrender.com/api-docs/:match*"
+    },
+    {
+      "source": "/api-docs",
+      "destination": "https://brainsync-backend.onrender.com/api-docs"
+    },
+    {
+      "source": "/((?!api|uploads|api-docs).*)",
       "destination": "/index.html"
     }
   ]

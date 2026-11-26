@@ -1,5 +1,6 @@
 import { db } from '../config/db.js';
 import { createNotification } from '../utils/notificationHelper.js';
+import { dispatchWebhookEvent } from '../services/webhookService.js';
 
 export const getDiscussions = (req, res) => {
   const { id: groupId } = req.params;
@@ -49,6 +50,14 @@ export const createDiscussion = (req, res) => {
   });
 
   const author = db.table('users').findById(req.user.id);
+
+  dispatchWebhookEvent('discussion.created', {
+    id: newDiscussion.id,
+    group_id: groupId,
+    title: newDiscussion.title,
+    author: author?.full_name || 'Student',
+    created_at: newDiscussion.created_at,
+  });
 
   res.status(201).json({
     success: true,
@@ -127,6 +136,14 @@ export const addReply = (req, res) => {
   }
 
   const author = db.table('users').findById(req.user.id);
+
+  dispatchWebhookEvent('discussion.created', {
+    id: newDiscussion.id,
+    group_id: groupId,
+    title: newDiscussion.title,
+    author: author?.full_name || 'Student',
+    created_at: newDiscussion.created_at,
+  });
 
   res.status(201).json({
     success: true,

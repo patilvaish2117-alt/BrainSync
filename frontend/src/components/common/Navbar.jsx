@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import NotificationBell from '../notifications/NotificationBell';
-import { BookOpen, User, Settings, LogOut, ShieldAlert, Menu } from 'lucide-react';
+import { BookOpen, User, Settings, LogOut, ShieldAlert, Menu, Code2 } from 'lucide-react';
 
 export const Navbar = ({ onToggleMobileSidebar }) => {
   const { user, logout, isAdmin } = useAuth();
@@ -120,6 +120,14 @@ export const Navbar = ({ onToggleMobileSidebar }) => {
                     className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                   >
                     <Settings className="w-4 h-4 text-slate-400" /> Account Settings
+                  </Link>
+
+                  <Link
+                    to="/developer"
+                    onClick={() => setDropdownOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                  >
+                    <Code2 className="w-4 h-4 text-slate-400" /> Developer Portal & APIs
                   </Link>
 
                   {isAdmin && (

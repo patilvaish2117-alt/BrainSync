@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Mail, Lock, LogIn, AlertCircle, Loader2, Sparkles, Shield, User } from 'lucide-react';
+import { Mail, Lock, LogIn, AlertCircle, Loader2 } from 'lucide-react';
 import { formatErrorMessage } from '../utils/errorHelper';
 import toast from 'react-hot-toast';
 
@@ -39,27 +39,6 @@ export const LoginPage = () => {
     }
   };
 
-  const handleQuickLogin = async (demoEmail, demoPassword) => {
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await login(demoEmail, demoPassword);
-      if (res && !res.success) {
-        setError(formatErrorMessage(res.error, 'Quick login failed. Please try manual login.'));
-        return;
-      }
-      navigate('/dashboard');
-    } catch (err) {
-      const msg = formatErrorMessage(err, 'Quick login failed. Please try manual login.');
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="w-full max-w-md mx-auto space-y-6">
       <div className="text-center sm:text-left">
@@ -69,68 +48,6 @@ export const LoginPage = () => {
         <p className="text-sm text-slate-500 mt-1">
           Enter your academic credentials to access your study groups.
         </p>
-      </div>
-
-      {/* Quick Demo Login Preset Buttons */}
-      <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100">
-        <div className="flex items-center gap-2 mb-2 text-xs font-bold text-indigo-900 uppercase tracking-wider">
-          <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-          Quick Demo Accounts (1-Click Test)
-        </div>
-        <p className="text-[11px] text-slate-600 mb-3">
-          Select any seeded persona to test without typing passwords:
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => handleQuickLogin('aarav@brainsync.edu', 'student123')}
-            className="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-indigo-200/80 hover:border-indigo-500 hover:shadow-xs text-left transition-all group cursor-pointer"
-          >
-            <div className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-              <User className="w-3.5 h-3.5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-slate-800 truncate">Aarav Sharma</p>
-              <p className="text-[10px] text-slate-500">CS Student</p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => handleQuickLogin('vaishnavi@brainsync.edu', 'student123')}
-            className="flex items-center gap-2 p-2.5 rounded-xl bg-white border border-indigo-200/80 hover:border-indigo-500 hover:shadow-xs text-left transition-all group cursor-pointer"
-          >
-            <div className="w-7 h-7 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center font-bold text-xs shrink-0 group-hover:bg-violet-600 group-hover:text-white transition-colors">
-              <User className="w-3.5 h-3.5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-slate-800 truncate">Vaishnavi Patil</p>
-              <p className="text-[10px] text-slate-500">Peer Contributor</p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => handleQuickLogin('admin@brainsync.edu', 'admin123')}
-            className="sm:col-span-2 flex items-center gap-2 p-2.5 rounded-xl bg-white border border-amber-300 hover:border-amber-500 hover:shadow-xs text-left transition-all group cursor-pointer"
-          >
-            <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs shrink-0 group-hover:bg-amber-600 group-hover:text-white transition-colors">
-              <Shield className="w-3.5 h-3.5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold text-slate-800">Dr. Sarah Mitchell</p>
-                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold uppercase">
-                  Platform Admin
-                </span>
-              </div>
-              <p className="text-[10px] text-slate-500">Moderation, audit logs & user management</p>
-            </div>
-          </button>
-        </div>
       </div>
 
       {error && (

@@ -19,6 +19,8 @@ import ResourceDetailPage from './pages/ResourceDetailPage';
 import ProfilePage from './pages/ProfilePage';
 import SettingsPage from './pages/SettingsPage';
 import NotificationsPage from './pages/NotificationsPage';
+import AiAssistantPage from './pages/AiAssistantPage';
+import DeveloperPortalPage from './pages/DeveloperPortalPage';
 
 // Admin Pages
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
@@ -56,6 +58,8 @@ export function App() {
           <Route path="/profile/:id" element={<ProfilePage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/ai-assistant" element={<AiAssistantPage />} />
+          <Route path="/developer" element={<DeveloperPortalPage />} />
         </Route>
 
         {/* 4. Dedicated Administrator Console (Restricted to admin role) */}

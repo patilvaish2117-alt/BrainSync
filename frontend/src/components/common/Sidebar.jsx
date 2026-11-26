@@ -11,6 +11,10 @@ import {
   Shield,
   Layers,
   Sparkles,
+  Code2,
+  Key,
+  BookOpen,
+  ExternalLink,
 } from 'lucide-react';
 
 export const Sidebar = ({ isMobile, onCloseMobile }) => {
@@ -36,6 +40,8 @@ export const Sidebar = ({ isMobile, onCloseMobile }) => {
     { name: 'Study Groups', path: '/groups', icon: Users },
     { name: 'Resource Library', path: '/resources', icon: FolderArchive },
     { name: 'Upload Notes', path: '/resources/upload', icon: UploadCloud },
+    { name: 'AI Study Tutor', path: '/ai-assistant', icon: Sparkles },
+    { name: 'Developer & APIs', path: '/developer', icon: Code2 },
   ];
 
   const handleLinkClick = () => {
@@ -139,6 +145,25 @@ export const Sidebar = ({ isMobile, onCloseMobile }) => {
               </NavLink>
             )}
           </div>
+        </div>
+
+        {/* Developer Documentation Link */}
+        <div>
+          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 mb-2">
+            API Documentation
+          </div>
+          <a
+            href="/api-docs"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/60 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <BookOpen className="w-4 h-4 text-indigo-500" />
+              <span>Swagger UI</span>
+            </div>
+            <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+          </a>
         </div>
 
         {/* Platform Admin Quick Link */}
