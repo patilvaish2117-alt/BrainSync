@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../../src/services/api';
+import { api } from '../services/api';
 import {
   Users,
   BookOpen,
@@ -25,6 +25,7 @@ import JoinByCodeModal from '../components/groups/JoinByCodeModal';
 import ResourceCard from '../components/resources/ResourceCard';
 import PDFViewerModal from '../components/resources/PDFViewerModal';
 import PomodoroWidget from '../components/focus/PomodoroWidget';
+import { formatErrorMessage } from '../utils/errorHelper';
 import toast from 'react-hot-toast';
 
 export const DashboardPage = () => {
@@ -44,26 +45,26 @@ export const DashboardPage = () => {
     try {
       setLoading(true);
       const [groupsRes, resourcesRes, sessionsRes] = await Promise.all([
-        api.get('/groups'),
-        api.get('/resources?limit=4'),
-        api.get('/sessions/my-upcoming').catch(() => ({ data: { sessions: [] } })),
+        api.get('/groups').catch(() => ({ data: { success: true, groups: [] } })),
+        api.get('/resources?limit=4').catch(() => ({ data: { success: true, resources: [] } })),
+        api.get('/sessions/my-upcoming').catch(() => ({ data: { success: true, sessions: [] } })),
       ]);
 
-      if (groupsRes.data.success) {
+      if (groupsRes?.data?.success && Array.isArray(groupsRes.data.groups)) {
         // Filter groups where current user is a member
-        const joined = groupsRes.data.groups.filter((g) => g.isMember);
+        const joined = groupsRes.data.groups.filter((g) => g && g.isMember);
         setMyGroups(joined.length > 0 ? joined : groupsRes.data.groups.slice(0, 3));
       }
 
-      if (resourcesRes.data.success) {
+      if (resourcesRes?.data?.success && Array.isArray(resourcesRes.data.resources)) {
         setRecentResources(resourcesRes.data.resources || []);
       }
 
-      if (sessionsRes.data?.success) {
+      if (sessionsRes?.data?.success && Array.isArray(sessionsRes.data.sessions)) {
         setUpcomingSessions(sessionsRes.data.sessions || []);
       }
     } catch (err) {
-      console.error('Failed to load dashboard data:', err);
+      console.error('Failed to load dashboard data:', formatErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -76,14 +77,14 @@ export const DashboardPage = () => {
   const handleRsvp = async (sessionId, status) => {
     try {
       const res = await api.post(`/sessions/${sessionId}/rsvp`, { status });
-      if (res.data.success) {
+      if (res.data?.success) {
         toast.success(status === 'going' ? 'RSVP confirmed! See you there.' : 'Marked as interested.');
         setUpcomingSessions((prev) =>
           prev.map((s) => (s.id === sessionId ? { ...s, myStatus: res.data.myStatus, attendeeCount: res.data.attendeeCount } : s))
         );
       }
     } catch (err) {
-      toast.error('Failed to update RSVP.');
+      toast.error(formatErrorMessage(err, 'Failed to update RSVP.'));
     }
   };
 
@@ -97,6 +98,31 @@ export const DashboardPage = () => {
 
   const primaryGroup = myGroups[0];
 
+  const safeUserName =
+    typeof user?.full_name === 'object' && user?.full_name !== null
+      ? user.full_name.message || user.full_name.code || 'Scholar'
+      : user?.full_name || 'Scholar';
+
+  const safeCollege =
+    typeof user?.college === 'object' && user?.college !== null
+      ? user.college.message || user.college.code || 'University Academic Center'
+      : user?.college || 'University Academic Center';
+
+  const safeBranch =
+    typeof user?.branch === 'object' && user?.branch !== null
+      ? user.branch.message || user.branch.code || 'Computer Science'
+      : user?.branch || 'Computer Science';
+
+  const safeSemester =
+    typeof user?.semester === 'object' && user?.semester !== null
+      ? user.semester.message || user.semester.code || '6'
+      : user?.semester || '6';
+
+  const safeReputation =
+    typeof user?.reputation_score === 'number'
+      ? user.reputation_score
+      : 120;
+
   return (
     <div className="space-y-8">
       {/* Welcome Banner */}
@@ -106,13 +132,13 @@ export const DashboardPage = () => {
           <div className="space-y-2 max-w-xl">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-indigo-200 text-xs font-semibold">
               <Sparkles className="w-3.5 h-3.5 text-indigo-300" />
-              {user?.college || 'University Academic Center'}
+              {safeCollege}
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Welcome, {user?.full_name || 'Scholar'}!
+              Welcome, {safeUserName}!
             </h1>
             <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
-              {user?.branch || 'Computer Science'} &bull; Semester {user?.semester || '6'} &bull; Synchronize notes, start focus sprints, and prepare for finals.
+              {safeBranch} &bull; Semester {safeSemester} &bull; Synchronize notes, start focus sprints, and prepare for finals.
             </p>
           </div>
 
@@ -147,7 +173,7 @@ export const DashboardPage = () => {
             <p className="text-[11px] font-medium text-slate-300 uppercase tracking-wider mt-0.5">Live Sessions</p>
           </div>
           <div className="p-2">
-            <p className="text-2xl font-black text-amber-300">{user?.reputation_score || 120}</p>
+            <p className="text-2xl font-black text-amber-300">{safeReputation}</p>
             <p className="text-[11px] font-medium text-slate-300 uppercase tracking-wider mt-0.5">Study Karma</p>
           </div>
         </div>
@@ -184,7 +210,7 @@ export const DashboardPage = () => {
                 <div className="flex justify-center gap-3">
                   <button
                     onClick={() => setIsJoinCodeOpen(true)}
-                    className="px-4 py-2 text-xs font-bold bg-indigo-50 text-indigo-700 rounded-xl hover:bg-indigo-100"
+                    className="px-4 py-2 text-xs font-bold bg-indigo-50 text-indigo-700 rounded-xl hover:bg-indigo-100 cursor-pointer"
                   >
                     Enter Invite Code
                   </button>
@@ -254,7 +280,7 @@ export const DashboardPage = () => {
               </h3>
               {primaryGroup && (
                 <span className="text-[11px] font-bold text-indigo-600 truncate max-w-[140px]">
-                  {primaryGroup.name}
+                  {typeof primaryGroup.name === 'object' ? primaryGroup.name?.message || 'Study Circle' : primaryGroup.name}
                 </span>
               )}
             </div>
@@ -285,58 +311,64 @@ export const DashboardPage = () => {
               </p>
             ) : (
               <div className="space-y-3">
-                {upcomingSessions.map((session) => (
-                  <div
-                    key={session.id}
-                    className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 hover:border-indigo-200 transition-all space-y-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="text-xs font-bold text-slate-900 leading-snug">{session.title}</h4>
-                        <p className="text-[11px] text-indigo-600 font-semibold">{session.groupName}</p>
-                      </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 shrink-0">
-                        {session.duration_minutes}m
-                      </span>
-                    </div>
+                {upcomingSessions.map((session) => {
+                  const safeTitle = typeof session.title === 'object' ? session.title?.message || 'Study Session' : session.title;
+                  const safeGroupName = typeof session.groupName === 'object' ? session.groupName?.message || 'Study Group' : session.groupName;
+                  const safeDuration = typeof session.duration_minutes === 'object' ? 60 : session.duration_minutes || 60;
 
-                    <div className="text-[11px] text-slate-500 flex items-center gap-2">
-                      <Clock className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{new Date(session.scheduled_start).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                        <Users className="w-3.5 h-3.5" />
-                        <span>{session.attendeeCount || 0} attending</span>
+                  return (
+                    <div
+                      key={session.id}
+                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 hover:border-indigo-200 transition-all space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h4 className="text-xs font-bold text-slate-900 leading-snug">{safeTitle}</h4>
+                          <p className="text-[11px] text-indigo-600 font-semibold">{safeGroupName}</p>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 shrink-0">
+                          {safeDuration}m
+                        </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        {session.meeting_link && (
-                          <a
-                            href={session.meeting_link}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+                      <div className="text-[11px] text-slate-500 flex items-center gap-2">
+                        <Clock className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{new Date(session.scheduled_start).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                          <Users className="w-3.5 h-3.5" />
+                          <span>{session.attendeeCount || 0} attending</span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {session.meeting_link && (
+                            <a
+                              href={session.meeting_link}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+                            >
+                              <Video className="w-3 h-3" /> Meet
+                            </a>
+                          )}
+
+                          <button
+                            onClick={() => handleRsvp(session.id, session.myStatus === 'going' ? 'none' : 'going')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                              session.myStatus === 'going'
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                : 'bg-white border border-slate-300 text-slate-700 hover:border-slate-400'
+                            }`}
                           >
-                            <Video className="w-3 h-3" /> Meet
-                          </a>
-                        )}
-
-                        <button
-                          onClick={() => handleRsvp(session.id, session.myStatus === 'going' ? 'none' : 'going')}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                            session.myStatus === 'going'
-                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                              : 'bg-white border border-slate-300 text-slate-700 hover:border-slate-400'
-                          }`}
-                        >
-                          {session.myStatus === 'going' ? '✓ Going' : '+ RSVP'}
-                        </button>
+                            {session.myStatus === 'going' ? '✓ Going' : '+ RSVP'}
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

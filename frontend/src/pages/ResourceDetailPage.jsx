@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { api } from '../../src/services/api';
+import { api } from '../services/api';
+import { formatErrorMessage } from '../utils/errorHelper';
 import {
   BookOpen,
   Download,
@@ -42,7 +43,7 @@ export const ResourceDetailPage = () => {
         setResource(res.data.resource);
       }
     } catch (err) {
-      toast.error('Failed to load document details.');
+      toast.error(formatErrorMessage(err, 'Failed to load document details.'));
     } finally {
       setLoading(false);
     }
@@ -66,7 +67,7 @@ export const ResourceDetailPage = () => {
         }));
       }
     } catch (err) {
-      toast.error('Failed to update vote.');
+      toast.error(formatErrorMessage(err, 'Failed to update vote.'));
     } finally {
       setVoting(false);
     }
@@ -80,14 +81,14 @@ export const ResourceDetailPage = () => {
         setResource((prev) => ({ ...prev, download_count: res.data.download_count }));
         const link = document.createElement('a');
         link.href = res.data.file_url;
-        link.download = res.data.file_name || resource.title;
+        link.download = res.data.file_name || (typeof resource.title === 'string' ? resource.title : 'document');
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         toast.success('Download started!');
       }
     } catch (err) {
-      toast.error('Failed to download file.');
+      toast.error(formatErrorMessage(err, 'Failed to download file.'));
     }
   };
 
@@ -107,7 +108,7 @@ export const ResourceDetailPage = () => {
         setReportDetails('');
       }
     } catch (err) {
-      toast.error('Failed to submit report.');
+      toast.error(formatErrorMessage(err, 'Failed to submit report.'));
     } finally {
       setSubmittingReport(false);
     }
@@ -153,19 +154,19 @@ export const ResourceDetailPage = () => {
                 <ArrowLeft className="w-4 h-4" /> All Resources
               </Link>
               <span className="text-slate-300">&bull;</span>
-              <Badge variant="primary">{resource.subject}</Badge>
-              <Badge variant="neutral">Sem {resource.semester}</Badge>
-              <Badge variant="success">{(resource.resource_type || 'notes').toUpperCase()}</Badge>
+              <Badge variant="primary">{typeof resource.subject === 'object' ? resource.subject?.message || '' : (resource.subject || '')}</Badge>
+              <Badge variant="neutral">Sem {typeof resource.semester === 'object' ? resource.semester?.message || '' : (resource.semester || '')}</Badge>
+              <Badge variant="success">{(typeof resource.resource_type === 'string' ? resource.resource_type : 'notes').toUpperCase()}</Badge>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              {resource.title}
+              {typeof resource.title === 'object' ? resource.title?.message || '' : (resource.title || '')}
             </h1>
 
             <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500">
               <span className="flex items-center gap-1.5 font-medium">
                 <User className="w-3.5 h-3.5 text-slate-400" />
-                Uploaded by <strong className="text-slate-700">{resource.author_name || 'Classmate'}</strong>
+                Uploaded by <strong className="text-slate-700">{typeof resource.author_name === 'object' ? resource.author_name?.message || 'Classmate' : (resource.author_name || 'Classmate')}</strong>
               </span>
               <span>&bull;</span>
               <span className="flex items-center gap-1.5">
@@ -173,7 +174,7 @@ export const ResourceDetailPage = () => {
                 {new Date(resource.created_at).toLocaleDateString()}
               </span>
               <span>&bull;</span>
-              <span>{resource.download_count || 0} downloads</span>
+              <span>{typeof resource.download_count === 'number' ? resource.download_count : 0} downloads</span>
             </div>
           </div>
 
@@ -214,7 +215,7 @@ export const ResourceDetailPage = () => {
               Description & Summary
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              {resource.description}
+              {typeof resource.description === 'object' ? resource.description?.message || '' : String(resource.description)}
             </p>
           </div>
         )}

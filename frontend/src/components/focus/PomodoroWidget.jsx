@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Pause, RotateCcw, Coffee, BookOpen, Flame, BellRing } from 'lucide-react';
 import api from '../../services/api';
+import { formatErrorMessage } from '../../utils/errorHelper';
 import toast from 'react-hot-toast';
 
 export const PomodoroWidget = ({ groupId, initialData }) => {
@@ -14,9 +15,10 @@ export const PomodoroWidget = ({ groupId, initialData }) => {
   const [localSeconds, setLocalSeconds] = useState(timerState.remaining_seconds || 1500);
 
   const fetchState = async () => {
+    if (!groupId) return;
     try {
       const { data } = await api.get(`/groups/${groupId}/pomodoro`);
-      if (data.success) {
+      if (data && data.success && data.pomodoro) {
         setTimerState(data.pomodoro);
         setLocalSeconds(data.pomodoro.remaining_seconds);
       }
@@ -70,24 +72,36 @@ export const PomodoroWidget = ({ groupId, initialData }) => {
   };
 
   const handleAction = async (action) => {
+    if (!groupId) return;
     try {
       const { data } = await api.post(`/groups/${groupId}/pomodoro/action`, { action });
-      if (data.success) {
+      if (data && data.success && data.pomodoro) {
         setTimerState(data.pomodoro);
         setLocalSeconds(data.pomodoro.remaining_seconds);
       }
     } catch (err) {
-      toast.error('Failed to update timer.');
+      toast.error(formatErrorMessage(err, 'Failed to update timer.'));
     }
   };
 
   const formatTime = (secs) => {
-    const mins = Math.floor(secs / 60);
-    const s = secs % 60;
+    const totalSecs = typeof secs === 'number' && !isNaN(secs) ? secs : 1500;
+    const mins = Math.floor(totalSecs / 60);
+    const s = totalSecs % 60;
     return `${mins.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
   const isStudy = timerState.mode === 'study';
+
+  const safeCycle =
+    typeof timerState.cycle_count === 'number'
+      ? timerState.cycle_count
+      : 1;
+
+  const safeHostName =
+    typeof timerState.hostName === 'object' && timerState.hostName !== null
+      ? timerState.hostName.message || timerState.hostName.code || 'Host'
+      : timerState.hostName;
 
   return (
     <div className="bg-gradient-to-b from-white to-slate-50/70 rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm flex flex-col items-center text-center max-w-md mx-auto">
@@ -105,7 +119,7 @@ export const PomodoroWidget = ({ groupId, initialData }) => {
         </span>
 
         <span className="flex items-center gap-1 text-xs font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
-          <Flame className="w-3.5 h-3.5 fill-current" /> Cycle {timerState.cycle_count || 1}
+          <Flame className="w-3.5 h-3.5 fill-current" /> Cycle {safeCycle}
         </span>
       </div>
 
@@ -124,14 +138,14 @@ export const PomodoroWidget = ({ groupId, initialData }) => {
         {timerState.is_running ? (
           <button
             onClick={() => handleAction('pause')}
-            className="flex items-center gap-2 px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-2xl shadow-md shadow-amber-200 transition-all text-sm"
+            className="flex items-center gap-2 px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-2xl shadow-md shadow-amber-200 transition-all text-sm cursor-pointer"
           >
             <Pause className="w-4 h-4 fill-current" /> Pause Session
           </button>
         ) : (
           <button
             onClick={() => handleAction('start')}
-            className="flex items-center gap-2 px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl shadow-lg shadow-indigo-200 transition-all text-sm"
+            className="flex items-center gap-2 px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl shadow-lg shadow-indigo-200 transition-all text-sm cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" /> Start Focus
           </button>
@@ -139,7 +153,7 @@ export const PomodoroWidget = ({ groupId, initialData }) => {
 
         <button
           onClick={() => handleAction('reset')}
-          className="p-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl transition-colors"
+          className="p-3 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl transition-colors cursor-pointer"
           title="Reset timer"
         >
           <RotateCcw className="w-4 h-4" />
@@ -147,16 +161,16 @@ export const PomodoroWidget = ({ groupId, initialData }) => {
 
         <button
           onClick={() => handleAction('switch_mode')}
-          className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl text-xs transition-colors"
+          className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl text-xs transition-colors cursor-pointer"
           title="Switch between study and break"
         >
           Switch to {isStudy ? 'Break' : 'Study'}
         </button>
       </div>
 
-      {timerState.hostName && (
+      {safeHostName && (
         <p className="text-[11px] text-slate-400 mt-6">
-          Controlled by session host: <span className="font-semibold text-slate-600">{timerState.hostName}</span>
+          Controlled by session host: <span className="font-semibold text-slate-600">{safeHostName}</span>
         </p>
       )}
     </div>

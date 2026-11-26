@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { formatErrorMessage } from '../utils/errorHelper';
 import {
   User,
   Building2,
@@ -43,7 +44,7 @@ export const SettingsPage = () => {
       toast.success('Academic profile updated successfully!');
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
-      toast.error('Failed to update profile settings.');
+      toast.error(formatErrorMessage(err, 'Failed to update profile settings.'));
     } finally {
       setLoading(false);
     }

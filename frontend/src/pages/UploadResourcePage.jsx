@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { api } from '../../src/services/api';
+import { api } from '../services/api';
 import {
   UploadCloud,
   FileText,
@@ -12,6 +12,7 @@ import {
   Loader2,
   ArrowLeft,
 } from 'lucide-react';
+import { formatErrorMessage } from '../utils/errorHelper';
 import toast from 'react-hot-toast';
 
 const SUBJECT_OPTIONS = [
@@ -111,7 +112,7 @@ export const UploadResourcePage = () => {
         }
       }
     } catch (err) {
-      const msg = err.response?.data?.error || 'Failed to upload document.';
+      const msg = formatErrorMessage(err, 'Failed to upload document.');
       setError(msg);
       toast.error(msg);
     } finally {
@@ -141,7 +142,11 @@ export const UploadResourcePage = () => {
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+          <span>
+            {typeof error === 'object' && error !== null
+              ? error.message || error.code || 'Upload failed'
+              : String(error)}
+          </span>
         </div>
       )}
 

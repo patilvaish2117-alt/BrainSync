@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, Trash2, Paperclip, MessageSquare } from 'lucide-react';
 import api from '../../services/api';
+import { formatErrorMessage } from '../../utils/errorHelper';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 
@@ -51,7 +52,7 @@ export const ChatWindow = ({ groupId }) => {
         setMessages((prev) => [...prev, data.message]);
       }
     } catch (err) {
-      toast.error('Failed to send message.');
+      toast.error(formatErrorMessage(err, 'Failed to send message.'));
     } finally {
       setSending(false);
     }
@@ -67,7 +68,7 @@ export const ChatWindow = ({ groupId }) => {
       );
       toast.success('Message deleted.');
     } catch (err) {
-      toast.error('Failed to delete message.');
+      toast.error(formatErrorMessage(err, 'Failed to delete message.'));
     }
   };
 
@@ -106,7 +107,7 @@ export const ChatWindow = ({ groupId }) => {
 
               <div className={`max-w-[80%] sm:max-w-md ${msg.isMe ? 'items-end' : 'items-start'}`}>
                 <div className={`flex items-center gap-2 mb-1 ${msg.isMe ? 'justify-end' : ''}`}>
-                  <span className="text-[11px] font-bold text-slate-700">{msg.senderName}</span>
+                  <span className="text-[11px] font-bold text-slate-700">{typeof msg.senderName === 'object' ? msg.senderName?.message || 'Member' : (msg.senderName || 'Member')}</span>
                   <span className="text-[10px] text-slate-400">
                     {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
@@ -130,7 +131,7 @@ export const ChatWindow = ({ groupId }) => {
                       : 'bg-slate-100 text-slate-800 rounded-tl-sm'
                   }`}
                 >
-                  {msg.message}
+                  {typeof msg.message === 'object' ? msg.message?.message || '' : (msg.message || '')}
                 </div>
               </div>
             </div>

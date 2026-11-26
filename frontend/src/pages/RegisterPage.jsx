@@ -11,8 +11,8 @@ import {
   UserPlus,
   AlertCircle,
   Loader2,
-  CheckCircle2,
 } from 'lucide-react';
+import { formatErrorMessage } from '../utils/errorHelper';
 import toast from 'react-hot-toast';
 
 export const RegisterPage = () => {
@@ -51,11 +51,14 @@ export const RegisterPage = () => {
     try {
       setLoading(true);
       setError(null);
-      await register(formData);
-      toast.success('Account created successfully! Welcome to BrainSync.');
+      const res = await register(formData);
+      if (res && !res.success) {
+        setError(formatErrorMessage(res.error, 'Registration failed. Please check your details.'));
+        return;
+      }
       navigate('/dashboard');
     } catch (err) {
-      const msg = err.response?.data?.error || 'Registration failed. Please check your details.';
+      const msg = formatErrorMessage(err, 'Registration failed. Please check your details.');
       setError(msg);
       toast.error(msg);
     } finally {
@@ -77,7 +80,11 @@ export const RegisterPage = () => {
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+          <span>
+            {typeof error === 'object' && error !== null
+              ? error.message || error.code || 'Registration failed'
+              : String(error)}
+          </span>
         </div>
       )}
 

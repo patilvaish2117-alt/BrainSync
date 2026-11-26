@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Modal } from '../common/Modal';
 import { api } from '../../services/api';
 import { Calendar, Clock, Video, BookOpen, AlertCircle, Loader2 } from 'lucide-react';
+import { formatErrorMessage } from '../../utils/errorHelper';
 import toast from 'react-hot-toast';
 
 export const CreateSessionModal = ({ isOpen, onClose, groupId, onSessionCreated }) => {
@@ -48,7 +49,7 @@ export const CreateSessionModal = ({ isOpen, onClose, groupId, onSessionCreated 
         meeting_link: '',
       });
     } catch (err) {
-      const msg = err.response?.data?.error || 'Failed to schedule study session.';
+      const msg = formatErrorMessage(err, 'Failed to schedule study session.');
       setError(msg);
       toast.error(msg);
     } finally {
@@ -73,7 +74,11 @@ export const CreateSessionModal = ({ isOpen, onClose, groupId, onSessionCreated 
         {error && (
           <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
+            <span>
+              {typeof error === 'object' && error !== null
+                ? error.message || error.code || 'Failed to schedule session'
+                : String(error)}
+            </span>
           </div>
         )}
 

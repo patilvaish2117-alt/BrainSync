@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { Toaster } from 'react-hot-toast';
+import { Toaster, ToastBar } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import App from './App.jsx';
 import './index.css';
@@ -36,7 +36,22 @@ createRoot(document.getElementById('root')).render(
               },
             },
           }}
-        />
+        >
+          {(t) => (
+            <ToastBar toast={t}>
+              {({ icon, message }) => (
+                <div className="flex items-center gap-2">
+                  {icon}
+                  <div className="text-xs font-semibold">
+                    {typeof message === 'object' && message !== null
+                      ? message.message || message.code || 'Notification alert'
+                      : String(message ?? '')}
+                  </div>
+                </div>
+              )}
+            </ToastBar>
+          )}
+        </Toaster>
         <App />
       </AuthProvider>
     </BrowserRouter>

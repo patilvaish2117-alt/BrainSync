@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { api } from '../../../src/services/api';
+import { api } from '../../services/api';
+import { formatErrorMessage } from '../../utils/errorHelper';
 import {
   Users,
   Search,
@@ -33,7 +34,7 @@ export const AdminUsersPage = () => {
         setUsers(res.data.users || []);
       }
     } catch (err) {
-      toast.error('Failed to load user directory.');
+      toast.error(formatErrorMessage(err, 'Failed to load user directory.'));
     } finally {
       setLoading(false);
     }
@@ -66,7 +67,7 @@ export const AdminUsersPage = () => {
         );
       }
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to update user status.');
+      toast.error(formatErrorMessage(err, 'Failed to update user status.'));
     }
   };
 
@@ -83,7 +84,7 @@ export const AdminUsersPage = () => {
         );
       }
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to update role.');
+      toast.error(formatErrorMessage(err, 'Failed to update role.'));
     }
   };
 
@@ -176,14 +177,14 @@ export const AdminUsersPage = () => {
                         {u.full_name?.charAt(0) || 'U'}
                       </div>
                       <div>
-                        <p className="font-bold text-white">{u.full_name}</p>
-                        <p className="text-[11px] text-slate-500">{u.email}</p>
+                        <p className="font-bold text-white">{typeof u.full_name === 'object' ? u.full_name?.message || '' : (u.full_name || '')}</p>
+                        <p className="text-[11px] text-slate-500">{typeof u.email === 'object' ? u.email?.message || '' : (u.email || '')}</p>
                       </div>
                     </td>
 
                     <td className="px-5 py-3.5 text-slate-400">
-                      <p className="font-medium text-slate-300">{u.college || 'College'}</p>
-                      <p className="text-[11px] text-slate-500">{u.branch || 'CSE'} &bull; Sem {u.semester || '6'}</p>
+                      <p className="font-medium text-slate-300">{typeof u.college === 'object' ? u.college?.message || '' : (u.college || 'College')}</p>
+                      <p className="text-[11px] text-slate-500">{typeof u.branch === 'object' ? u.branch?.message || '' : (u.branch || 'CSE')} &bull; Sem {typeof u.semester === 'object' ? u.semester?.message || '' : (u.semester || '6')}</p>
                     </td>
 
                     <td className="px-5 py-3.5">

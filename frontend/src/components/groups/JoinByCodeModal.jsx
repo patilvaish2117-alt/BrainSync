@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Modal from '../common/Modal';
 import api from '../../services/api';
+import { formatErrorMessage } from '../../utils/errorHelper';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { KeyRound } from 'lucide-react';
@@ -19,14 +20,14 @@ export const JoinByCodeModal = ({ isOpen, onClose, onJoined }) => {
     setSubmitting(true);
     try {
       const { data } = await api.post('/groups/join-code', { inviteCode });
-      if (data.success) {
-        toast.success(data.message);
+      if (data && data.success) {
+        toast.success(data.message || 'Successfully joined group!');
         if (onJoined) onJoined(data.groupId);
         onClose();
         navigate(`/groups/${data.groupId}`);
       }
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Invalid or expired invite code.');
+      toast.error(formatErrorMessage(err, 'Invalid or expired invite code.'));
     } finally {
       setSubmitting(false);
     }

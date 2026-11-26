@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, MessageSquare, Send, Check } from 'lucide-react';
 import api from '../../services/api';
+import { formatErrorMessage } from '../../utils/errorHelper';
 import toast from 'react-hot-toast';
 import Badge from '../common/Badge';
 
@@ -19,7 +20,7 @@ export const DiscussionThreadCard = ({ discussion, currentUserId, onRefresh }) =
         setReplies(data.discussion.replies || []);
       }
     } catch (err) {
-      toast.error('Failed to load thread replies.');
+      toast.error(formatErrorMessage(err, 'Failed to load thread replies.'));
     } finally {
       setLoadingReplies(false);
     }
@@ -48,7 +49,7 @@ export const DiscussionThreadCard = ({ discussion, currentUserId, onRefresh }) =
         if (onRefresh) onRefresh();
       }
     } catch (err) {
-      toast.error('Failed to post reply.');
+      toast.error(formatErrorMessage(err, 'Failed to post reply.'));
     } finally {
       setSubmittingReply(false);
     }
@@ -63,9 +64,13 @@ export const DiscussionThreadCard = ({ discussion, currentUserId, onRefresh }) =
         if (onRefresh) onRefresh();
       }
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to accept solution.');
+      toast.error(formatErrorMessage(err, 'Failed to accept solution.'));
     }
   };
+
+  const safeAuthorName = typeof discussion.authorName === 'object' ? discussion.authorName?.message || 'Classmate' : (discussion.authorName || 'Classmate');
+  const safeTitle = typeof discussion.title === 'object' ? discussion.title?.message || '' : (discussion.title || '');
+  const safeContent = typeof discussion.content === 'object' ? discussion.content?.message || '' : (discussion.content || '');
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs transition-all space-y-4">
@@ -73,12 +78,12 @@ export const DiscussionThreadCard = ({ discussion, currentUserId, onRefresh }) =
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <img
-            src={discussion.authorAvatar || `https://api.dicebear.com/7.x/initials/svg?seed=${discussion.authorName}`}
+            src={discussion.authorAvatar || `https://api.dicebear.com/7.x/initials/svg?seed=${safeAuthorName}`}
             alt=""
             className="w-8 h-8 rounded-full object-cover border border-slate-200"
           />
           <div>
-            <h4 className="text-xs font-bold text-slate-800">{discussion.authorName}</h4>
+            <h4 className="text-xs font-bold text-slate-800">{safeAuthorName}</h4>
             <span className="text-[10px] text-slate-400">
               {new Date(discussion.created_at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
             </span>
@@ -96,9 +101,9 @@ export const DiscussionThreadCard = ({ discussion, currentUserId, onRefresh }) =
 
       {/* Title & Body */}
       <div>
-        <h3 className="text-base font-bold text-slate-900 mb-1.5">{discussion.title}</h3>
+        <h3 className="text-base font-bold text-slate-900 mb-1.5">{safeTitle}</h3>
         <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
-          {discussion.content}
+          {safeContent}
         </p>
       </div>
 
@@ -133,6 +138,8 @@ export const DiscussionThreadCard = ({ discussion, currentUserId, onRefresh }) =
               {replies.map((reply) => {
                 const isAccepted = discussion.accepted_reply_id === reply.id || reply.isAccepted;
                 const canAccept = (discussion.author_id === currentUserId || discussion.isAuthor) && !isAccepted;
+                const safeReplyAuthor = typeof reply.authorName === 'object' ? reply.authorName?.message || 'Classmate' : (reply.authorName || 'Classmate');
+                const safeReplyContent = typeof reply.content === 'object' ? reply.content?.message || '' : (reply.content || '');
 
                 return (
                   <div
@@ -146,11 +153,11 @@ export const DiscussionThreadCard = ({ discussion, currentUserId, onRefresh }) =
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <div className="flex items-center gap-2">
                         <img
-                          src={reply.authorAvatar || `https://api.dicebear.com/7.x/initials/svg?seed=${reply.authorName}`}
+                          src={reply.authorAvatar || `https://api.dicebear.com/7.x/initials/svg?seed=${safeReplyAuthor}`}
                           alt=""
                           className="w-6 h-6 rounded-full border border-slate-200"
                         />
-                        <span className="text-xs font-bold text-slate-800">{reply.authorName}</span>
+                        <span className="text-xs font-bold text-slate-800">{safeReplyAuthor}</span>
                         <span className="text-[10px] text-slate-400">
                           {new Date(reply.created_at).toLocaleDateString()}
                         </span>
@@ -173,7 +180,7 @@ export const DiscussionThreadCard = ({ discussion, currentUserId, onRefresh }) =
                     </div>
 
                     <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
-                      {reply.content}
+                      {safeReplyContent}
                     </p>
                   </div>
                 );

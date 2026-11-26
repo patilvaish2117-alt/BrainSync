@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { api } from '../../src/services/api';
+import { api } from '../services/api';
+import { formatErrorMessage } from '../utils/errorHelper';
 import {
   Users,
   Search,
@@ -46,7 +47,7 @@ export const GroupsExplorePage = () => {
         setGroups(res.data.groups || []);
       }
     } catch (err) {
-      toast.error('Failed to load study groups.');
+      toast.error(formatErrorMessage(err, 'Failed to load study groups.'));
     } finally {
       setLoading(false);
     }

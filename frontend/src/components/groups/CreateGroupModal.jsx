@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Modal from '../common/Modal';
 import api from '../../services/api';
+import { formatErrorMessage } from '../../utils/errorHelper';
 import toast from 'react-hot-toast';
 
 export const CreateGroupModal = ({ isOpen, onClose, onCreated }) => {
@@ -21,14 +22,14 @@ export const CreateGroupModal = ({ isOpen, onClose, onCreated }) => {
     setSubmitting(true);
     try {
       const { data } = await api.post('/groups', formData);
-      if (data.success) {
-        toast.success(data.message);
+      if (data && data.success) {
+        toast.success(data.message || 'Group created successfully!');
         onCreated(data.group);
         onClose();
         setFormData({ name: '', subject: '', description: '', is_private: false });
       }
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to create group.');
+      toast.error(formatErrorMessage(err, 'Failed to create group.'));
     } finally {
       setSubmitting(false);
     }

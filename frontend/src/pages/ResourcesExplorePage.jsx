@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../../src/services/api';
+import { api } from '../services/api';
+import { formatErrorMessage } from '../utils/errorHelper';
 import {
   BookOpen,
   Search,
@@ -55,7 +56,7 @@ export const ResourcesExplorePage = () => {
         setResources(res.data.resources || []);
       }
     } catch (err) {
-      toast.error('Failed to load academic resources.');
+      toast.error(formatErrorMessage(err, 'Failed to load academic resources.'));
     } finally {
       setLoading(false);
     }

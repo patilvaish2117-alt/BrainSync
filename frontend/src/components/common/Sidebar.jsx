@@ -21,7 +21,7 @@ export const Sidebar = ({ isMobile, onCloseMobile }) => {
     const fetchJoinedGroups = async () => {
       try {
         const { data } = await api.get('/groups?joined=true');
-        if (data.success) {
+        if (data && data.success && Array.isArray(data.groups)) {
           setJoinedGroups(data.groups || []);
         }
       } catch (err) {
@@ -41,6 +41,16 @@ export const Sidebar = ({ isMobile, onCloseMobile }) => {
   const handleLinkClick = () => {
     if (isMobile && onCloseMobile) onCloseMobile();
   };
+
+  const safeUserName =
+    typeof user?.full_name === 'object' && user?.full_name !== null
+      ? user.full_name.message || user.full_name.code || 'Student'
+      : user?.full_name || 'Student';
+
+  const safeCollege =
+    typeof user?.college === 'object' && user?.college !== null
+      ? user.college.message || user.college.code || 'Student'
+      : user?.college || 'Student';
 
   return (
     <aside className="w-64 bg-white border-r border-slate-100 flex flex-col h-[calc(100vh-4rem)] sticky top-16 select-none">
@@ -78,7 +88,7 @@ export const Sidebar = ({ isMobile, onCloseMobile }) => {
               My Groups ({joinedGroups.length})
             </span>
             <NavLink
-              to="/groups/create"
+              to="/groups"
               onClick={handleLinkClick}
               className="text-slate-400 hover:text-indigo-600 transition-colors"
               title="Create Study Group"
@@ -93,23 +103,30 @@ export const Sidebar = ({ isMobile, onCloseMobile }) => {
                 No groups joined yet
               </div>
             ) : (
-              joinedGroups.slice(0, 5).map((group) => (
-                <NavLink
-                  key={group.id}
-                  to={`/groups/${group.id}`}
-                  onClick={handleLinkClick}
-                  className={({ isActive }) =>
-                    `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold truncate transition-colors ${
-                      isActive
-                        ? 'bg-indigo-50 text-indigo-700 font-bold'
-                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                    }`
-                  }
-                >
-                  <div className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
-                  <span className="truncate">{group.name}</span>
-                </NavLink>
-              ))
+              joinedGroups.slice(0, 5).map((group) => {
+                const safeName =
+                  typeof group.name === 'object' && group.name !== null
+                    ? group.name.message || group.name.code || 'Study Group'
+                    : group.name || 'Study Group';
+
+                return (
+                  <NavLink
+                    key={group.id}
+                    to={`/groups/${group.id}`}
+                    onClick={handleLinkClick}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold truncate transition-colors ${
+                        isActive
+                          ? 'bg-indigo-50 text-indigo-700 font-bold'
+                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      }`
+                    }
+                  >
+                    <div className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
+                    <span className="truncate">{safeName}</span>
+                  </NavLink>
+                );
+              })
             )}
 
             {joinedGroups.length > 5 && (
@@ -152,13 +169,13 @@ export const Sidebar = ({ isMobile, onCloseMobile }) => {
       <div className="p-4 border-t border-slate-100 bg-slate-50/50">
         <div className="flex items-center gap-3">
           <img
-            src={user?.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${user?.full_name}`}
+            src={user?.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(safeUserName)}`}
             alt=""
             className="w-9 h-9 rounded-full object-cover border border-slate-200"
           />
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-bold text-slate-800 truncate">{user?.full_name}</p>
-            <p className="text-[11px] text-slate-400 truncate">{user?.college || 'Student'}</p>
+            <p className="text-xs font-bold text-slate-800 truncate">{safeUserName}</p>
+            <p className="text-[11px] text-slate-400 truncate">{safeCollege}</p>
           </div>
         </div>
       </div>

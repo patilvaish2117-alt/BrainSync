@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { api } from '../../../src/services/api';
+import { api } from '../../services/api';
+import { formatErrorMessage } from '../../utils/errorHelper';
 import {
   Flag,
   CheckCircle2,
@@ -31,7 +32,7 @@ export const AdminReportsPage = () => {
         setReports(res.data.reports || []);
       }
     } catch (err) {
-      toast.error('Failed to load moderation reports.');
+      toast.error(formatErrorMessage(err, 'Failed to load moderation reports.'));
     } finally {
       setLoading(false);
     }
@@ -62,7 +63,7 @@ export const AdminReportsPage = () => {
         setResolutionNotes('');
       }
     } catch (err) {
-      toast.error('Failed to update report resolution.');
+      toast.error(formatErrorMessage(err, 'Failed to update report resolution.'));
     } finally {
       setActionLoading(false);
     }
@@ -136,18 +137,18 @@ export const AdminReportsPage = () => {
 
               <div>
                 <p className="text-sm font-bold text-slate-200">
-                  Reason: <span className="text-amber-300 font-semibold">{rep.reason?.replace(/_/g, ' ')}</span>
+                  Reason: <span className="text-amber-300 font-semibold">{typeof rep.reason === 'string' ? rep.reason.replace(/_/g, ' ') : 'Reported issue'}</span>
                 </p>
                 {rep.details && (
                   <p className="text-xs text-slate-400 mt-1 bg-slate-950 p-2.5 rounded-xl border border-slate-800">
-                    "{rep.details}"
+                    "{typeof rep.details === 'object' ? rep.details?.message || '' : String(rep.details)}"
                   </p>
                 )}
               </div>
 
               <div className="pt-2 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                 <div className="text-slate-400">
-                  Reported by: <span className="font-semibold text-slate-300">{rep.reporterName}</span> ({rep.reporterEmail})
+                  Reported by: <span className="font-semibold text-slate-300">{typeof rep.reporterName === 'object' ? rep.reporterName?.message || 'User' : (rep.reporterName || 'User')}</span> ({typeof rep.reporterEmail === 'object' ? rep.reporterEmail?.message || '' : (rep.reporterEmail || '')})
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -163,7 +164,7 @@ export const AdminReportsPage = () => {
                     </button>
                   ) : (
                     <span className="text-[11px] text-slate-500 italic">
-                      Notes: {rep.resolution_notes || 'Closed'}
+                      Notes: {typeof rep.resolution_notes === 'object' ? rep.resolution_notes?.message || 'Closed' : (rep.resolution_notes || 'Closed')}
                     </span>
                   )}
                 </div>

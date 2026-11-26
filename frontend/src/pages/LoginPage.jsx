@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Mail, Lock, LogIn, AlertCircle, Loader2, Sparkles, Shield, User } from 'lucide-react';
+import { formatErrorMessage } from '../utils/errorHelper';
 import toast from 'react-hot-toast';
 
 export const LoginPage = () => {
@@ -23,11 +24,14 @@ export const LoginPage = () => {
     try {
       setLoading(true);
       setError(null);
-      await login(email, password);
-      toast.success('Welcome back to BrainSync!');
+      const res = await login(email, password);
+      if (res && !res.success) {
+        setError(formatErrorMessage(res.error, 'Invalid credentials. Please check your email and password.'));
+        return;
+      }
       navigate('/dashboard');
     } catch (err) {
-      const msg = err.response?.data?.error || 'Invalid credentials. Please verify your email and password.';
+      const msg = formatErrorMessage(err, 'Invalid credentials. Please verify your email and password.');
       setError(msg);
       toast.error(msg);
     } finally {
@@ -41,12 +45,16 @@ export const LoginPage = () => {
     try {
       setLoading(true);
       setError(null);
-      await login(demoEmail, demoPassword);
-      toast.success('Signed in with demo profile!');
+      const res = await login(demoEmail, demoPassword);
+      if (res && !res.success) {
+        setError(formatErrorMessage(res.error, 'Quick login failed. Please try manual login.'));
+        return;
+      }
       navigate('/dashboard');
     } catch (err) {
-      setError('Quick login failed. Please try manual login.');
-      toast.error('Quick login failed.');
+      const msg = formatErrorMessage(err, 'Quick login failed. Please try manual login.');
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -128,7 +136,11 @@ export const LoginPage = () => {
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
+          <span>
+            {typeof error === 'object' && error !== null
+              ? error.message || error.code || 'Authentication failed'
+              : String(error)}
+          </span>
         </div>
       )}
 

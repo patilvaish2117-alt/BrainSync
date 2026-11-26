@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../../src/services/api';
+import { api } from '../services/api';
+import { formatErrorMessage } from '../utils/errorHelper';
 import {
   Users,
   BookOpen,
@@ -70,7 +71,7 @@ export const GroupWorkspacePage = () => {
         setGroup(res.data.group);
       }
     } catch (err) {
-      toast.error('Failed to load group details.');
+      toast.error(formatErrorMessage(err, 'Failed to load group details.'));
     } finally {
       setLoading(false);
     }
@@ -121,7 +122,7 @@ export const GroupWorkspacePage = () => {
         fetchGroupDetails();
       }
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to join group.');
+      toast.error(formatErrorMessage(err, 'Failed to join group.'));
     }
   };
 
@@ -134,7 +135,7 @@ export const GroupWorkspacePage = () => {
         fetchGroupDetails();
       }
     } catch (err) {
-      toast.error('Failed to leave group.');
+      toast.error(formatErrorMessage(err, 'Failed to leave group.'));
     }
   };
 
@@ -165,7 +166,7 @@ export const GroupWorkspacePage = () => {
         setQuestionData({ title: '', content: '', tags: '' });
       }
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to post question.');
+      toast.error(formatErrorMessage(err, 'Failed to post question.'));
     } finally {
       setSubmittingQuestion(false);
     }
@@ -183,7 +184,7 @@ export const GroupWorkspacePage = () => {
         setInviteEmail('');
       }
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to send invite.');
+      toast.error(formatErrorMessage(err, 'Failed to send invite.'));
     } finally {
       setInviting(false);
     }
@@ -203,7 +204,7 @@ export const GroupWorkspacePage = () => {
         );
       }
     } catch (err) {
-      toast.error('Failed to record RSVP.');
+      toast.error(formatErrorMessage(err, 'Failed to record RSVP.'));
     }
   };
 
@@ -250,7 +251,7 @@ export const GroupWorkspacePage = () => {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="primary">{group.subject}</Badge>
+              <Badge variant="primary">{typeof group.subject === 'object' ? group.subject?.message || '' : (group.subject || '')}</Badge>
               {group.is_private ? (
                 <span className="flex items-center gap-1 text-amber-700 font-semibold bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 text-xs">
                   <Lock className="w-3.5 h-3.5" /> Private Circle
@@ -269,11 +270,11 @@ export const GroupWorkspacePage = () => {
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              {group.name}
+              {typeof group.name === 'object' ? group.name?.message || '' : (group.name || '')}
             </h1>
 
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              {group.description || 'Welcome to our semester group! Share notes, ask questions, and sync study sessions.'}
+              {typeof group.description === 'object' ? group.description?.message || '' : (group.description || 'Welcome to our semester group! Share notes, ask questions, and sync study sessions.')}
             </p>
           </div>
 
@@ -357,7 +358,7 @@ export const GroupWorkspacePage = () => {
                 <BookOpen className="w-4 h-4 text-indigo-600" /> Group Guidelines & Syllabus Focus
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Welcome to the <strong>{group.name}</strong> study circle. Use the tabs above to engage in live chat,
+                Welcome to the <strong>{typeof group.name === 'object' ? group.name?.message || '' : (group.name || '')}</strong> study circle. Use the tabs above to engage in live chat,
                 start synchronized Pomodoro focus sprints with peers, share and preview exam cheatsheets, and solve homework questions.
               </p>
               <div className="p-4 rounded-xl bg-indigo-50/60 border border-indigo-100 space-y-2 text-xs text-indigo-900">
@@ -796,7 +797,7 @@ export const GroupWorkspacePage = () => {
       >
         <form onSubmit={handleSendInvite} className="space-y-4">
           <p className="text-xs text-slate-500">
-            Send an invitation to a classmate's email. They will receive access to join <strong>{group.name}</strong>.
+            Send an invitation to a classmate's email. They will receive access to join <strong>{typeof group.name === 'object' ? group.name?.message || '' : (group.name || '')}</strong>.
           </p>
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">

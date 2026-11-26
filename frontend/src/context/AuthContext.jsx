@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
 import toast from 'react-hot-toast';
+import { formatErrorMessage } from '../utils/errorHelper';
 
 const AuthContext = createContext(null);
 
@@ -28,9 +29,15 @@ export const AuthProvider = ({ children }) => {
 
       try {
         const { data } = await api.get('/auth/me');
-        if (data.success && data.user) {
+        if (data && data.success && data.user) {
           setUser(data.user);
           localStorage.setItem('brainsync_user', JSON.stringify(data.user));
+        } else {
+          // If response does not confirm user session, clear
+          localStorage.removeItem('brainsync_token');
+          localStorage.removeItem('brainsync_user');
+          setUser(null);
+          setToken(null);
         }
       } catch (err) {
         localStorage.removeItem('brainsync_token');
@@ -48,16 +55,19 @@ export const AuthProvider = ({ children }) => {
   const login = async (email, password) => {
     try {
       const { data } = await api.post('/auth/login', { email, password });
-      if (data.success) {
+      if (data && data.success && data.user) {
         setToken(data.token);
         setUser(data.user);
         localStorage.setItem('brainsync_token', data.token);
         localStorage.setItem('brainsync_user', JSON.stringify(data.user));
-        toast.success(`Welcome back, ${data.user.full_name}!`);
+        toast.success(`Welcome back, ${data.user.full_name || 'Scholar'}!`);
         return { success: true, user: data.user };
       }
+      const msg = formatErrorMessage(data?.error || data, 'Login failed. Please verify credentials.');
+      toast.error(msg);
+      return { success: false, error: msg };
     } catch (err) {
-      const msg = err.response?.data?.error || 'Login failed. Please check credentials.';
+      const msg = formatErrorMessage(err, 'Invalid credentials. Please verify your email and password.');
       toast.error(msg);
       return { success: false, error: msg };
     }
@@ -66,7 +76,7 @@ export const AuthProvider = ({ children }) => {
   const register = async (userData) => {
     try {
       const { data } = await api.post('/auth/register', userData);
-      if (data.success) {
+      if (data && data.success && data.user) {
         setToken(data.token);
         setUser(data.user);
         localStorage.setItem('brainsync_token', data.token);
@@ -74,8 +84,11 @@ export const AuthProvider = ({ children }) => {
         toast.success('Registration successful! Welcome to BrainSync.');
         return { success: true, user: data.user };
       }
+      const msg = formatErrorMessage(data?.error || data, 'Registration failed.');
+      toast.error(msg);
+      return { success: false, error: msg };
     } catch (err) {
-      const msg = err.response?.data?.error || 'Registration failed.';
+      const msg = formatErrorMessage(err, 'Registration failed. Please check your details.');
       toast.error(msg);
       return { success: false, error: msg };
     }
@@ -92,14 +105,17 @@ export const AuthProvider = ({ children }) => {
   const updateProfile = async (updates) => {
     try {
       const { data } = await api.put('/auth/profile', updates);
-      if (data.success) {
+      if (data && data.success && data.user) {
         setUser(data.user);
         localStorage.setItem('brainsync_user', JSON.stringify(data.user));
         toast.success('Profile updated successfully!');
-        return { success: true };
+        return { success: true, user: data.user };
       }
+      const msg = formatErrorMessage(data?.error || data, 'Profile update failed.');
+      toast.error(msg);
+      return { success: false, error: msg };
     } catch (err) {
-      const msg = err.response?.data?.error || 'Profile update failed.';
+      const msg = formatErrorMessage(err, 'Profile update failed.');
       toast.error(msg);
       return { success: false, error: msg };
     }
@@ -108,12 +124,12 @@ export const AuthProvider = ({ children }) => {
   const refreshUser = async () => {
     try {
       const { data } = await api.get('/auth/me');
-      if (data.success) {
+      if (data && data.success && data.user) {
         setUser(data.user);
         localStorage.setItem('brainsync_user', JSON.stringify(data.user));
       }
     } catch (err) {
-      console.error('Refresh user error:', err.message);
+      console.error('Refresh user error:', formatErrorMessage(err));
     }
   };
 

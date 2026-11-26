@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../../src/services/api';
+import { api } from '../services/api';
 import {
   User,
   GraduationCap,
@@ -68,29 +68,29 @@ export const ProfilePage = () => {
         <div className="flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6 text-center sm:text-left">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
             <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 text-white flex items-center justify-center text-3xl font-black shadow-lg shadow-indigo-500/20">
-              {user?.full_name?.charAt(0) || 'U'}
+              {typeof user?.full_name === 'string' ? user.full_name.charAt(0) : 'U'}
             </div>
 
             <div className="space-y-1">
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                  {user?.full_name}
+                  {typeof user?.full_name === 'object' ? user.full_name?.message || '' : (user?.full_name || '')}
                 </h1>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-100">
                   {user?.role === 'admin' ? 'Platform Admin' : 'Student'}
                 </span>
               </div>
-              <p className="text-xs text-slate-500">{user?.email}</p>
+              <p className="text-xs text-slate-500">{typeof user?.email === 'object' ? user.email?.message || '' : (user?.email || '')}</p>
 
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs text-slate-600 pt-2">
                 <span className="flex items-center gap-1.5">
                   <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                  {user?.college || 'Academic Campus'}
+                  {typeof user?.college === 'object' ? user.college?.message || '' : (user?.college || 'Academic Campus')}
                 </span>
                 <span>&bull;</span>
                 <span className="flex items-center gap-1.5">
                   <GraduationCap className="w-3.5 h-3.5 text-slate-400" />
-                  {user?.branch || 'Computer Science'} (Sem {user?.semester || '6'})
+                  {typeof user?.branch === 'object' ? user.branch?.message || '' : (user?.branch || 'Computer Science')} (Sem {typeof user?.semester === 'object' ? user.semester?.message || '' : (user?.semester || '6')})
                 </span>
               </div>
             </div>

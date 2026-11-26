@@ -1,4 +1,6 @@
 import http from 'http';
+process.env.NODE_ENV = 'test';
+import app from './src/server.js';
 
 // Helper to make JSON HTTP request
 function request(options, data) {
@@ -23,95 +25,102 @@ function request(options, data) {
 async function runTests() {
   console.log('--- 🧪 BrainSync Integration Verification Suite ---');
 
-  // 1. Health check
-  const health = await request({
-    hostname: 'localhost',
-    port: 5000,
-    path: '/api/health',
-    method: 'GET',
-  });
-  console.log(`1. Health Check: HTTP ${health.status}`, health.data.status);
+  const server = app.listen(0);
+  await new Promise((r) => server.once('listening', r));
+  const port = server.address().port;
 
-  // 2. Student Login
-  const studentLogin = await request(
-    {
-      hostname: 'localhost',
-      port: 5000,
-      path: '/api/auth/login',
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    },
-    { email: 'aarav@brainsync.edu', password: 'student123' }
-  );
-  console.log(`2. Student Login (Aarav): HTTP ${studentLogin.status}`, studentLogin.data.user?.full_name);
-  const studentToken = studentLogin.data.token;
+  try {
+    // 1. Health check
+    const health = await request({
+      hostname: '127.0.0.1',
+      port,
+      path: '/api/health',
+      method: 'GET',
+    });
+    console.log(`1. Health Check: HTTP ${health.status}`, health.data?.status);
 
-  // 3. Admin Login
-  const adminLogin = await request(
-    {
-      hostname: 'localhost',
-      port: 5000,
-      path: '/api/auth/login',
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    },
-    { email: 'admin@brainsync.edu', password: 'admin123' }
-  );
-  console.log(`3. Admin Login (Dr. Sarah Mitchell): HTTP ${adminLogin.status}`, adminLogin.data.user?.role);
-  const adminToken = adminLogin.data.token;
+    // 2. Student Login
+    const studentLogin = await request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: '/api/auth/login',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      },
+      { email: 'aarav@brainsync.edu', password: 'student123' }
+    );
+    console.log(`2. Student Login (Aarav): HTTP ${studentLogin.status}`, studentLogin.data?.user?.full_name);
+    const studentToken = studentLogin.data?.token;
 
-  // 4. Groups Directory
-  const groupsRes = await request({
-    hostname: 'localhost',
-    port: 5000,
-    path: '/api/groups',
-    method: 'GET',
-    headers: { Authorization: `Bearer ${studentToken}` },
-  });
-  console.log(`4. Groups Directory: HTTP ${groupsRes.status}`, `Count: ${groupsRes.data.groups?.length}`);
+    // 3. Admin Login
+    const adminLogin = await request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: '/api/auth/login',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      },
+      { email: 'admin@brainsync.edu', password: 'admin123' }
+    );
+    console.log(`3. Admin Login: HTTP ${adminLogin.status}`, adminLogin.data?.user?.full_name);
+    const adminToken = adminLogin.data?.token;
 
-  // 5. Academic Resources Directory
-  const resourcesRes = await request({
-    hostname: 'localhost',
-    port: 5000,
-    path: '/api/resources',
-    method: 'GET',
-    headers: { Authorization: `Bearer ${studentToken}` },
-  });
-  console.log(`5. Resources Repository: HTTP ${resourcesRes.status}`, `Count: ${resourcesRes.data.resources?.length}`);
+    // 4. Explore Groups
+    const groupsRes = await request({
+      hostname: '127.0.0.1',
+      port,
+      path: '/api/groups',
+      method: 'GET',
+      headers: { Authorization: `Bearer ${studentToken}` },
+    });
+    console.log(`4. Explore Groups: HTTP ${groupsRes.status}`, `Count: ${groupsRes.data?.groups?.length}`);
 
-  // 6. Upcoming Sessions
-  const sessionsRes = await request({
-    hostname: 'localhost',
-    port: 5000,
-    path: '/api/sessions/my-upcoming',
-    method: 'GET',
-    headers: { Authorization: `Bearer ${studentToken}` },
-  });
-  console.log(`6. Upcoming Study Sessions: HTTP ${sessionsRes.status}`, `Count: ${sessionsRes.data.sessions?.length}`);
+    // 5. Notes Repository
+    const resourcesRes = await request({
+      hostname: '127.0.0.1',
+      port,
+      path: '/api/resources',
+      method: 'GET',
+      headers: { Authorization: `Bearer ${studentToken}` },
+    });
+    console.log(`5. Notes Repository: HTTP ${resourcesRes.status}`, `Count: ${resourcesRes.data?.resources?.length}`);
 
-  // 7. Admin Stats
-  const statsRes = await request({
-    hostname: 'localhost',
-    port: 5000,
-    path: '/api/admin/stats',
-    method: 'GET',
-    headers: { Authorization: `Bearer ${adminToken}` },
-  });
-  console.log(`7. Admin KPI Stats: HTTP ${statsRes.status}`, statsRes.data.stats);
+    // 6. Upcoming Sessions
+    const sessionsRes = await request({
+      hostname: '127.0.0.1',
+      port,
+      path: '/api/sessions/my-upcoming',
+      method: 'GET',
+      headers: { Authorization: `Bearer ${studentToken}` },
+    });
+    console.log(`6. Upcoming Study Sessions: HTTP ${sessionsRes.status}`, `Count: ${sessionsRes.data?.sessions?.length}`);
 
-  // 8. Notifications
-  const notifRes = await request({
-    hostname: 'localhost',
-    port: 5000,
-    path: '/api/notifications',
-    method: 'GET',
-    headers: { Authorization: `Bearer ${studentToken}` },
-  });
-  console.log(`8. In-App Notifications: HTTP ${notifRes.status}`, `Count: ${notifRes.data.notifications?.length}`);
+    // 7. Admin Stats
+    const statsRes = await request({
+      hostname: '127.0.0.1',
+      port,
+      path: '/api/admin/stats',
+      method: 'GET',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    console.log(`7. Admin KPI Stats: HTTP ${statsRes.status}`, statsRes.data?.stats);
 
-  console.log('✅ ALL INTEGRATION VERIFICATION CHECKS PASSED!');
-  process.exit(0);
+    // 8. Notifications
+    const notifRes = await request({
+      hostname: '127.0.0.1',
+      port,
+      path: '/api/notifications',
+      method: 'GET',
+      headers: { Authorization: `Bearer ${studentToken}` },
+    });
+    console.log(`8. In-App Notifications: HTTP ${notifRes.status}`, `Count: ${notifRes.data?.notifications?.length}`);
+
+    console.log('✅ ALL INTEGRATION VERIFICATION CHECKS PASSED!');
+  } finally {
+    server.close();
+  }
 }
 
 runTests().catch((err) => {

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { api } from '../../../src/services/api';
+import { api } from '../../services/api';
+import { formatErrorMessage } from '../../utils/errorHelper';
 import {
   History,
   ShieldAlert,
@@ -25,7 +26,7 @@ export const AdminAuditLogsPage = () => {
         setLogs(res.data.logs || []);
       }
     } catch (err) {
-      toast.error('Failed to load audit logs.');
+      toast.error(formatErrorMessage(err, 'Failed to load audit logs.'));
     } finally {
       setLoading(false);
     }
