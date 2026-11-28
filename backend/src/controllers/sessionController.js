@@ -1,163 +1,145 @@
 import { db } from '../config/db.js';
-import { createNotification } from '../utils/notificationHelper.js';
-import { dispatchWebhookEvent } from '../services/webhookService.js';
+import { hasGroupMembership } from '../middlewares/groupAuth.js';
 
-export const getSessions = (req, res) => {
-  const { id: groupId } = req.params;
+export async function listSessions(req, res, next) {
+  try {
+    const { groupId } = req.query;
+    const filter = groupId ? { group_id: groupId } : {};
+    let sessions = await db.collection('study_sessions').find(filter);
+    const groups = await db.collection('groups').find();
+    const memberships = req.user ? await db.collection('group_members').find({ user_id: req.user.id }) : [];
+    const visibleGroupIds = new Set(memberships.map((membership) => membership.group_id));
+    if (groupId) {
+      const requestedGroup = groups.find((group) => group.id === groupId);
+      if (!requestedGroup) return res.status(404).json({ success: false, error: 'Study group not found.' });
+      if (!visibleGroupIds.has(groupId)) return res.status(403).json({ success: false, error: 'You must be a group member to view its study sessions.' });
+    } else {
+      sessions = sessions.filter((session) => visibleGroupIds.has(session.group_id));
+    }
+    const rsvps = await db.collection('session_rsvps').find();
+    const profiles = await db.collection('profiles').find();
 
-  const sessions = db.table('study_sessions').find((s) => s.group_id === groupId);
-  sessions.sort((a, b) => new Date(a.scheduled_start) - new Date(b.scheduled_start));
-
-  const enriched = sessions.map((s) => {
-    const creator = db.table('users').findById(s.creator_id);
-    const rsvps = db.table('session_rsvps').find((r) => r.session_id === s.id);
-    const myRsvp = rsvps.find((r) => r.user_id === req.user.id);
-
-    return {
-      ...s,
-      creatorName: creator?.full_name || 'Group Admin',
-      attendeeCount: rsvps.filter((r) => r.status === 'going').length,
-      interestedCount: rsvps.filter((r) => r.status === 'interested').length,
-      myStatus: myRsvp?.status || null,
-    };
-  });
-
-  res.status(200).json({ success: true, sessions: enriched });
-};
-
-export const createSession = (req, res) => {
-  const { id: groupId } = req.params;
-  const { title, description, scheduled_start, duration_minutes, meeting_link } = req.body;
-
-  if (!title || !scheduled_start) {
-    return res.status(400).json({ success: false, error: 'Session title and scheduled start time are required.' });
-  }
-
-  const isMember = db.table('group_members').findOne((m) => m.group_id === groupId && m.user_id === req.user.id);
-  if (!isMember && req.user.role !== 'admin') {
-    return res.status(403).json({ success: false, error: 'You must be a group member to schedule study sessions.' });
-  }
-
-  const newSession = db.table('study_sessions').insert({
-    group_id: groupId,
-    creator_id: req.user.id,
-    title,
-    description: description || '',
-    scheduled_start: new Date(scheduled_start).toISOString(),
-    duration_minutes: Number(duration_minutes) || 60,
-    meeting_link: meeting_link || 'https://meet.google.com/brainsync-study',
-    status: 'upcoming',
-  });
-
-  // Auto RSVP creator as 'going'
-  db.table('session_rsvps').insert({
-    session_id: newSession.id,
-    user_id: req.user.id,
-    status: 'going',
-  });
-
-  const group = db.table('groups').findById(groupId);
-  const members = db.table('group_members').find((m) => m.group_id === groupId && m.user_id !== req.user.id);
-
-  members.forEach((m) => {
-    createNotification({
-      userId: m.user_id,
-      actorId: req.user.id,
-      type: 'session_reminder',
-      title: 'New Study Session Scheduled',
-      message: `${req.user.full_name} scheduled "${title}" in ${group?.name}.`,
-      link: `/groups/${groupId}?tab=sessions`,
+    const enriched = sessions.map((s) => {
+      const sessionRsvps = rsvps.filter((r) => r.session_id === s.id);
+      const userRsvp = req.user ? sessionRsvps.find((r) => r.user_id === req.user.id) : null;
+      const creator = profiles.find((p) => p.id === s.creator_id);
+      const group = groups.find((g) => g.id === s.group_id);
+      return {
+        ...s,
+        group_name: group?.name || 'Study Circle',
+        creator_name: creator?.full_name || 'Study Circle Member',
+        going_count: sessionRsvps.filter((r) => r.status === 'going').length,
+        interested_count: sessionRsvps.filter((r) => r.status === 'interested').length,
+        user_rsvp: userRsvp?.status || null,
+      };
     });
-  });
 
-  dispatchWebhookEvent('session.scheduled', {
-    id: newSession.id,
-    group_id: groupId,
-    group_name: group?.name || 'Study Group',
-    title: newSession.title,
-    scheduled_start: newSession.scheduled_start,
-    duration_minutes: newSession.duration_minutes,
-    meeting_link: newSession.meeting_link,
-    creator: req.user.full_name,
-  });
+    enriched.sort((a, b) => new Date(a.scheduled_start) - new Date(b.scheduled_start));
 
-  res.status(201).json({
-    success: true,
-    message: 'Study session scheduled successfully!',
-    session: {
-      ...newSession,
-      creatorName: req.user.full_name,
-      attendeeCount: 1,
-      interestedCount: 0,
-      myStatus: 'going',
-    },
-  });
-};
+    res.json({ success: true, count: enriched.length, sessions: enriched });
+  } catch (err) {
+    next(err);
+  }
+}
 
-export const rsvpSession = (req, res) => {
-  const { id } = req.params;
-  const { status } = req.body; // 'going', 'interested', or 'none'
+export async function createSession(req, res, next) {
+  try {
+    const group_id = req.body.group_id || req.body.groupId;
+    const title = req.body.title;
+    const description = req.body.description;
+    const scheduled_start = req.body.scheduled_start || req.body.scheduledAt;
+    const duration_minutes = req.body.duration_minutes || req.body.durationMinutes;
+    const meeting_link = req.body.meeting_link || req.body.meetingUrl;
 
-  const session = db.table('study_sessions').findById(id);
-  if (!session) return res.status(404).json({ success: false, error: 'Session not found.' });
+    if (!group_id || !title || !scheduled_start) {
+      return res.status(400).json({
+        success: false,
+        error: 'Group ID, session title, and scheduled start time are required.',
+      });
+    }
 
-  const existing = db.table('session_rsvps').findOne((r) => r.session_id === id && r.user_id === req.user.id);
+    if (!(await hasGroupMembership(req.user.id, group_id))) {
+      return res.status(403).json({ success: false, error: 'You must be a group member to schedule a study session.' });
+    }
 
-  if (status === 'none') {
-    if (existing) db.table('session_rsvps').delete(existing.id);
-  } else if (existing) {
-    db.table('session_rsvps').update(existing.id, { status });
-  } else {
-    db.table('session_rsvps').insert({
+    const newSession = await db.collection('study_sessions').create({
+      group_id,
+      creator_id: req.user.id,
+      title: title.trim(),
+      description: description?.trim() || '',
+      scheduled_start,
+      duration_minutes: parseInt(duration_minutes, 10) || 60,
+      meeting_link: meeting_link?.trim() || 'https://meet.google.com/new',
+      status: 'upcoming',
+    });
+
+    // Auto RSVP creator as going
+    await db.collection('session_rsvps').create({
+      session_id: newSession.id,
+      user_id: req.user.id,
+      status: 'going',
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Collaborative study session scheduled!',
+      session: {
+        ...newSession,
+        creator_name: req.user.full_name,
+        going_count: 1,
+        interested_count: 0,
+        user_rsvp: 'going',
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function rsvpSession(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { status = 'going' } = req.body;
+
+    const session = await db.collection('study_sessions').findById(id);
+    if (!session) {
+      return res.status(404).json({ success: false, error: 'Study session not found.' });
+    }
+
+    if (!(await hasGroupMembership(req.user.id, session.group_id))) {
+      return res.status(403).json({ success: false, error: 'You must be a group member to RSVP to this study session.' });
+    }
+
+    if (!['going', 'interested'].includes(status)) {
+      return res.status(400).json({ success: false, error: 'RSVP status must be going or interested.' });
+    }
+
+    const existing = await db.collection('session_rsvps').findOne({
       session_id: id,
       user_id: req.user.id,
-      status: status || 'going',
     });
+
+    if (existing) {
+      if (existing.status === status) {
+        await db.collection('session_rsvps').delete(existing.id);
+        return res.json({ success: true, message: 'RSVP removed.', status: null });
+      }
+      await db.collection('session_rsvps').update(existing.id, { status });
+    } else {
+      await db.collection('session_rsvps').create({
+        session_id: id,
+        user_id: req.user.id,
+        status,
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `RSVP updated to ${status}.`,
+      status,
+      rsvp: { status },
+    });
+  } catch (err) {
+    next(err);
   }
-
-  const allRsvps = db.table('session_rsvps').find((r) => r.session_id === id);
-
-  res.status(200).json({
-    success: true,
-    myStatus: status === 'none' ? null : status,
-    attendeeCount: allRsvps.filter((r) => r.status === 'going').length,
-    interestedCount: allRsvps.filter((r) => r.status === 'interested').length,
-  });
-};
-
-export const getMyUpcomingSessions = (req, res) => {
-  const memberships = db.table('group_members').find((m) => m.user_id === req.user.id);
-  const myGroupIds = new Set(memberships.map((m) => m.group_id));
-
-  const allSessions = db.table('study_sessions').find((s) => myGroupIds.has(s.group_id));
-  const now = new Date();
-
-  const upcoming = allSessions
-    .filter((s) => new Date(s.scheduled_start) >= new Date(now.getTime() - 2 * 60 * 60 * 1000)) // within last 2 hours or future
-    .sort((a, b) => new Date(a.scheduled_start) - new Date(b.scheduled_start));
-
-  const enriched = upcoming.slice(0, 5).map((s) => {
-    const group = db.table('groups').findById(s.group_id);
-    const creator = db.table('users').findById(s.creator_id);
-    const rsvps = db.table('session_rsvps').find((r) => r.session_id === s.id);
-    const myRsvp = rsvps.find((r) => r.user_id === req.user.id);
-
-    return {
-      ...s,
-      groupName: group?.name || 'Study Group',
-      creatorName: creator?.full_name || 'Group Admin',
-      attendeeCount: rsvps.filter((r) => r.status === 'going').length,
-      interestedCount: rsvps.filter((r) => r.status === 'interested').length,
-      myStatus: myRsvp?.status || null,
-    };
-  });
-
-  res.status(200).json({ success: true, sessions: enriched });
-};
-
-export default {
-  getSessions,
-  createSession,
-  rsvpSession,
-  getMyUpcomingSessions,
-};
+}

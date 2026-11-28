@@ -1,253 +1,245 @@
-import fs from 'fs';
-import path from 'path';
+import crypto from 'crypto';
+import { supabase } from '../config/supabase.js';
 import { db } from '../config/db.js';
-import { createNotification } from '../utils/notificationHelper.js';
-import { dispatchWebhookEvent } from '../services/webhookService.js';
+import { dispatchWebhook } from '../services/webhookService.js';
+import { hasGroupMembership } from '../middlewares/groupAuth.js';
 
-export const getResources = (req, res) => {
-  const { search, subject, semester, type, resource_type, groupId, group_id, sort } = req.query;
-  const userId = req.user?.id;
+const STORAGE_BUCKET = 'brainsync-resources';
 
-  let resources = db.table('resources').find();
+function safeFileName(name = 'resource') {
+  return name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-180) || 'resource';
+}
 
-  const targetGroupId = groupId || group_id;
-  if (targetGroupId) {
-    resources = resources.filter((r) => r.group_id === targetGroupId);
-  }
+export async function listResources(req, res, next) {
+  try {
+    const { subject, semester, resource_type, search, group_id } = req.query;
+    let items = await db.collection('resources').find();
+    const profiles = await db.collection('profiles').find();
 
-  if (subject && subject !== 'All' && subject !== 'All Subjects') {
-    resources = resources.filter((r) => r.subject.toLowerCase() === subject.toLowerCase());
-  }
-
-  if (semester && semester !== 'All' && semester !== 'All Semesters') {
-    resources = resources.filter((r) => r.semester === Number(semester));
-  }
-
-  const targetType = type || resource_type;
-  if (targetType && targetType !== 'All' && targetType !== 'All Types') {
-    resources = resources.filter((r) => r.resource_type.toLowerCase() === targetType.toLowerCase());
-  }
-
-  if (search) {
-    const query = search.toLowerCase();
-    resources = resources.filter((r) => r.title.toLowerCase().includes(query) || r.description.toLowerCase().includes(query) || r.subject.toLowerCase().includes(query));
-  }
-
-  // Sorting
-  if (sort === 'upvotes') {
-    resources.sort((a, b) => (b.upvotes_count || 0) - (a.upvotes_count || 0));
-  } else if (sort === 'downloads') {
-    resources.sort((a, b) => (b.download_count || 0) - (a.download_count || 0));
-  } else {
-    // Default latest
-    resources.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  }
-
-  const enriched = resources.map((r) => {
-    const uploader = db.table('users').findById(r.uploader_id);
-    const group = r.group_id ? db.table('groups').findById(r.group_id) : null;
-    const userVote = userId ? db.table('resource_votes').findOne((v) => v.resource_id === r.id && v.user_id === userId) : null;
-
-    return {
-      ...r,
-      uploaderName: uploader?.full_name || 'Anonymous Student',
-      author_name: uploader?.full_name || 'Anonymous Student',
-      uploaderAvatar: uploader?.avatar_url,
-      groupName: group?.name || 'Global Library',
-      userVote: userVote ? userVote.vote_type : 0,
-    };
-  });
-
-  res.status(200).json({ success: true, resources: enriched });
-};
-
-export const uploadResource = (req, res) => {
-  const { title, description, subject, semester, resource_type, group_id, file_name, file_size, file_mime_type, file_url } = req.body;
-  const file = req.file || (file_name ? {
-    filename: file_name,
-    originalname: file_name,
-    size: Number(file_size) || 1024,
-    mimetype: file_mime_type || 'application/pdf',
-  } : null);
-
-  if (!title || !subject) {
-    return res.status(400).json({ success: false, error: 'Title and subject are required.' });
-  }
-
-  if (!file) {
-    return res.status(400).json({ success: false, error: 'Please select a study material file to upload.' });
-  }
-
-  if (group_id) {
-    const isMember = db.table('group_members').findOne((m) => m.group_id === group_id && m.user_id === req.user.id);
-    if (!isMember && req.user.role !== 'admin') {
-      return res.status(403).json({ success: false, error: 'You must be a group member to upload files to this study group.' });
-    }
-  }
-
-  const newResource = db.table('resources').insert({
-    title,
-    description: description || '',
-    subject,
-    semester: Number(semester) || 1,
-    resource_type: resource_type || 'notes',
-    storage_path: file.filename,
-    file_url: `/uploads/${file.filename}`,
-    file_name: file.originalname,
-    file_size: file.size,
-    file_mime_type: file.mimetype,
-    uploader_id: req.user.id,
-    group_id: group_id || null,
-    download_count: 0,
-    upvotes_count: 0,
-  });
-
-  // Dispatch webhook event
-  dispatchWebhookEvent('resource.created', {
-    id: newResource.id,
-    title: newResource.title,
-    subject: newResource.subject,
-    resource_type: newResource.resource_type,
-    file_name: newResource.file_name,
-    uploader: req.user.full_name,
-    file_url: newResource.file_url,
-  });
-
-  res.status(201).json({
-    success: true,
-    message: 'Study resource uploaded successfully!',
-    resource: newResource,
-  });
-};
-
-export const getResourceById = (req, res) => {
-  const resource = db.table('resources').findById(req.params.id);
-  if (!resource) {
-    return res.status(404).json({ success: false, error: 'Resource not found.' });
-  }
-
-  const uploader = db.table('users').findById(resource.uploader_id);
-  const group = resource.group_id ? db.table('groups').findById(resource.group_id) : null;
-  const userVote = db.table('resource_votes').findOne((v) => v.resource_id === resource.id && v.user_id === req.user.id);
-
-  res.status(200).json({
-    success: true,
-    resource: {
-      ...resource,
-      uploaderName: uploader?.full_name || 'Anonymous Student',
-      author_name: uploader?.full_name || 'Anonymous Student',
-      uploaderAvatar: uploader?.avatar_url,
-      groupName: group?.name || 'Global Library',
-      userVote: userVote ? userVote.vote_type : 0,
-    },
-  });
-};
-
-export const deleteResource = (req, res) => {
-  const resource = db.table('resources').findById(req.params.id);
-  if (!resource) {
-    return res.status(404).json({ success: false, error: 'Resource not found.' });
-  }
-
-  const isUploader = resource.uploader_id === req.user.id;
-  const isGroupAdmin = resource.group_id ? db.table('group_members').findOne((m) => m.group_id === resource.group_id && m.user_id === req.user.id && m.role === 'admin') : false;
-  const isPlatformAdmin = req.user.role === 'admin';
-
-  if (!isUploader && !isGroupAdmin && !isPlatformAdmin) {
-    return res.status(403).json({ success: false, error: 'Permission denied. You cannot delete this resource.' });
-  }
-
-  // Delete actual file if exists
-  if (resource.storage_path) {
-    const filePath = path.resolve('uploads', resource.storage_path);
-    if (fs.existsSync(filePath)) {
-      try {
-        fs.unlinkSync(filePath);
-      } catch (e) {
-        console.error('File unlink error:', e.message);
+    const groups = await db.collection('groups').find();
+    const memberships = req.user ? await db.collection('group_members').find({ user_id: req.user.id }) : [];
+    const memberGroupIds = new Set(memberships.map((membership) => membership.group_id));
+    if (group_id) {
+      const requestedGroup = groups.find((group) => group.id === group_id);
+      if (!requestedGroup) return res.status(404).json({ success: false, error: 'Study group not found.' });
+      if (!memberGroupIds.has(group_id)) {
+        return res.status(403).json({ success: false, error: 'You must be a group member to view its resources.' });
       }
+      items = items.filter((r) => r.group_id === group_id);
+    } else {
+      items = items.filter((resource) => !resource.group_id || memberGroupIds.has(resource.group_id));
     }
-  }
 
-  db.table('resources').delete(resource.id);
-  db.table('resource_votes').deleteWhere((v) => v.resource_id === resource.id);
+    if (subject && subject !== 'all') {
+      items = items.filter((r) => r.subject?.toLowerCase() === subject.toLowerCase());
+    }
 
-  res.status(200).json({ success: true, message: 'Resource deleted successfully.' });
-};
+    if (semester && semester !== 'all') {
+      items = items.filter((r) => String(r.semester) === String(semester));
+    }
 
-export const voteResource = (req, res) => {
-  const { id } = req.params;
-  const { vote_type } = req.body; // 1, -1, or 0 (remove vote)
+    if (resource_type && resource_type !== 'all') {
+      items = items.filter((r) => r.resource_type === resource_type);
+    }
 
-  const resource = db.table('resources').findById(id);
-  if (!resource) return res.status(404).json({ success: false, error: 'Resource not found.' });
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      items = items.filter(
+        (r) =>
+          r.title?.toLowerCase().includes(q) ||
+          r.description?.toLowerCase().includes(q) ||
+          r.subject?.toLowerCase().includes(q) ||
+          r.file_name?.toLowerCase().includes(q)
+      );
+    }
 
-  const existingVote = db.table('resource_votes').findOne((v) => v.resource_id === id && v.user_id === req.user.id);
+    const votes = await db.collection('resource_votes').find();
 
-  if (vote_type === 0 || (existingVote && existingVote.vote_type === vote_type)) {
-    // Remove vote
-    db.table('resource_votes').deleteWhere((v) => v.resource_id === id && v.user_id === req.user.id);
-  } else if (existingVote) {
-    // Update vote
-    db.table('resource_votes').update(existingVote.id, { vote_type });
-  } else {
-    // Insert new vote
-    db.table('resource_votes').insert({
-      resource_id: id,
-      user_id: req.user.id,
-      vote_type: vote_type === -1 ? -1 : 1,
+    const enriched = items.map((r) => {
+      const uploader = profiles.find((p) => p.id === r.uploader_id);
+      const hasVoted = req.user
+        ? votes.some((v) => v.resource_id === r.id && v.user_id === req.user.id)
+        : false;
+      const { storage_path, ...publicResource } = r;
+      return {
+        ...publicResource,
+        uploader_name: uploader?.full_name || 'Student Member',
+        uploader_college: uploader?.college || 'University',
+        has_voted: hasVoted,
+      };
     });
 
-    if (vote_type === 1 && resource.uploader_id !== req.user.id) {
-      createNotification({
-        userId: resource.uploader_id,
-        actorId: req.user.id,
-        type: 'resource_upvote',
-        title: 'Resource Upvoted!',
-        message: `${req.user.full_name} upvoted your study material "${resource.title}".`,
-        link: `/resources/${resource.id}`,
-      });
-    }
+    enriched.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    res.json({
+      success: true,
+      count: enriched.length,
+      resources: enriched,
+    });
+  } catch (err) {
+    next(err);
   }
+}
 
-  // Recalculate upvotes_count
-  const allVotes = db.table('resource_votes').find((v) => v.resource_id === id);
-  const totalScore = allVotes.reduce((sum, v) => sum + v.vote_type, 0);
+export async function uploadResource(req, res, next) {
+  let uploadedObjectPath = null;
+  let createdResourceId = null;
+  try {
+    const { title, description, subject, semester, resource_type, group_id } = req.body;
+    const file = req.file;
 
-  const updatedResource = db.table('resources').update(id, { upvotes_count: totalScore });
+    if (!supabase) {
+      return res.status(503).json({ success: false, error: 'File storage is not configured. Please contact the BrainSync administrator.' });
+    }
+    if (!file) {
+      return res.status(400).json({ success: false, error: 'Please select a file to upload.' });
+    }
+    if (!title?.trim() || !subject?.trim() || !resource_type?.trim()) {
+      return res.status(400).json({ success: false, error: 'Resource title, subject, and material type are required.' });
+    }
+    if (group_id && !(await hasGroupMembership(req.user.id, group_id))) {
+      return res.status(403).json({ success: false, error: 'You must be a member of the selected group to upload resources.' });
+    }
 
-  const currentVoteRecord = db.table('resource_votes').findOne((v) => v.resource_id === id && v.user_id === req.user.id);
+    const originalName = safeFileName(file.originalname);
+    uploadedObjectPath = `${req.user.id}/${crypto.randomUUID()}-${originalName}`;
+    const { error: storageError } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .upload(uploadedObjectPath, file.buffer, {
+        contentType: file.mimetype || 'application/octet-stream',
+        cacheControl: '3600',
+        upsert: false,
+      });
+    if (storageError) {
+      const error = new Error(`File upload failed: ${storageError.message}`);
+      error.statusCode = 502;
+      throw error;
+    }
 
-  res.status(200).json({
-    success: true,
-    upvotes_count: updatedResource.upvotes_count,
-    userVote: currentVoteRecord ? currentVoteRecord.vote_type : 0,
-  });
-};
+    const newResource = await db.collection('resources').create({
+      title: title.trim(),
+      description: description?.trim() || '',
+      subject: subject.trim(),
+      semester: parseInt(semester, 10) || 1,
+      resource_type: resource_type.trim(),
+      file_name: originalName,
+      file_size: file.size,
+      file_mime_type: file.mimetype || 'application/octet-stream',
+      file_url: null,
+      storage_path: uploadedObjectPath,
+      uploader_id: req.user.id,
+      group_id: group_id || null,
+      download_count: 0,
+      upvotes_count: 0,
+    });
+    createdResourceId = newResource.id;
 
-export const recordDownload = (req, res) => {
-  const { id } = req.params;
-  const resource = db.table('resources').findById(id);
+    const fileUrl = `/api/resources/${newResource.id}/download`;
+    await db.collection('resources').update(newResource.id, { file_url: fileUrl });
+    const { storage_path, ...safeResource } = { ...newResource, file_url: fileUrl };
 
-  if (!resource) return res.status(404).json({ success: false, error: 'Resource not found.' });
+    dispatchWebhook('resource.created', {
+      resource_id: newResource.id,
+      title: newResource.title,
+      subject: newResource.subject,
+      uploader_id: req.user.id,
+      group_id: newResource.group_id,
+    });
 
-  const updated = db.table('resources').update(id, {
-    download_count: (resource.download_count || 0) + 1,
-  });
+    return res.status(201).json({
+      success: true,
+      message: 'Learning resource uploaded successfully!',
+      resource: safeResource,
+    });
+  } catch (err) {
+    if (createdResourceId) {
+      try {
+        await db.collection('resources').delete(createdResourceId);
+      } catch (cleanupError) {
+        console.error('[DB] Failed to clean up an incomplete resource record:', cleanupError.message);
+      }
+    }
+    if (uploadedObjectPath && supabase) {
+      const { error: cleanupError } = await supabase.storage.from(STORAGE_BUCKET).remove([uploadedObjectPath]);
+      if (cleanupError) console.error('[Storage] Failed to clean up an incomplete upload:', cleanupError.message);
+    }
+    return next(err);
+  }
+}
 
-  res.status(200).json({
-    success: true,
-    file_url: updated.file_url,
-    file_name: updated.file_name,
-    download_count: updated.download_count,
-  });
-};
+export async function voteResource(req, res, next) {
+  try {
+    const { id } = req.params;
+    const resource = await db.collection('resources').findById(id);
+    if (!resource) {
+      return res.status(404).json({ success: false, error: 'Resource not found.' });
+    }
+    if (resource.group_id && !(await hasGroupMembership(req.user.id, resource.group_id))) {
+      return res.status(403).json({ success: false, error: 'You must be a group member to vote on this resource.' });
+    }
 
-export default {
-  getResources,
-  uploadResource,
-  getResourceById,
-  deleteResource,
-  voteResource,
-  recordDownload,
-};
+    const existingVote = await db.collection('resource_votes').findOne({
+      resource_id: id,
+      user_id: req.user.id,
+    });
+
+    let newCount = resource.upvotes_count || 0;
+
+    if (existingVote) {
+      await db.collection('resource_votes').delete(existingVote.id);
+      newCount = Math.max(0, newCount - 1);
+    } else {
+      await db.collection('resource_votes').create({
+        resource_id: id,
+        user_id: req.user.id,
+        vote_type: 1,
+      });
+      newCount += 1;
+    }
+
+    await db.collection('resources').update(id, { upvotes_count: newCount });
+
+    res.json({
+      success: true,
+      has_voted: !existingVote,
+      upvotes_count: newCount,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function downloadResource(req, res, next) {
+  try {
+    const { id } = req.params;
+    const resource = await db.collection('resources').findById(id);
+    if (!resource) {
+      return res.status(404).json({ success: false, error: 'Resource not found.' });
+    }
+    if (resource.group_id && !(await hasGroupMembership(req.user?.id, resource.group_id))) {
+      return res.status(403).json({ success: false, error: 'You must be a group member to download this resource.' });
+    }
+    if (!supabase || !resource.storage_path) {
+      return res.status(404).json({ success: false, error: 'The uploaded file is unavailable. Please contact the uploader or administrator.' });
+    }
+
+    const { data: fileBlob, error: storageError } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .download(resource.storage_path);
+    if (storageError || !fileBlob) {
+      console.error('[Storage] Download failed:', storageError?.message || 'File not found');
+      return res.status(404).json({ success: false, error: 'The uploaded file could not be found in storage.' });
+    }
+
+    const fileBuffer = Buffer.from(await fileBlob.arrayBuffer());
+    await db.collection('resources').update(id, {
+      download_count: (resource.download_count || 0) + 1,
+    });
+    res.setHeader('Content-Type', resource.file_mime_type || 'application/octet-stream');
+    res.setHeader('Content-Length', String(fileBuffer.length));
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFileName(resource.file_name)}"`);
+    return res.send(fileBuffer);
+  } catch (err) {
+    return next(err);
+  }
+}

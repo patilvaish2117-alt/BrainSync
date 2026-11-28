@@ -1,134 +1,101 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Mail, Lock, LogIn, AlertCircle, Loader2 } from 'lucide-react';
-import { formatErrorMessage } from '../utils/errorHelper';
-import toast from 'react-hot-toast';
+import { Brain, Lock, Mail, ArrowRight } from 'lucide-react';
 
-export const LoginPage = () => {
+export default function LoginPage() {
+  const navigate = useNavigate();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  const { login } = useAuth();
-  const navigate = useNavigate();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
+
     if (!email || !password) {
-      setError('Please provide both email and password.');
+      setError('Please provide your university email and password.');
       return;
     }
 
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await login(email, password);
-      if (res && !res.success) {
-        setError(formatErrorMessage(res.error, 'Invalid credentials. Please check your email and password.'));
-        return;
-      }
+    setSubmitting(true);
+    const res = await login(email, password);
+    setSubmitting(false);
+
+    if (res.success) {
       navigate('/dashboard');
-    } catch (err) {
-      const msg = formatErrorMessage(err, 'Invalid credentials. Please verify your email and password.');
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setLoading(false);
+    } else {
+      setError(res.error || 'Authentication failed');
     }
   };
 
   return (
-    <div className="w-full max-w-md mx-auto space-y-6">
-      <div className="text-center sm:text-left">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Welcome back
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Enter your academic credentials to access your study groups.
-        </p>
-      </div>
-
-      {error && (
-        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>
-            {typeof error === 'object' && error !== null
-              ? error.message || error.code || 'Authentication failed'
-              : String(error)}
-          </span>
-        </div>
-      )}
-
-      {/* Manual Login Form */}
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-            Institutional Email
-          </label>
-          <div className="relative">
-            <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="e.g. yourname@brainsync.edu"
-              required
-              className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 transition-all"
-            />
+    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 bg-black">
+      <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl p-8 shadow-2xl">
+        <div className="text-center mb-8">
+          <div className="w-12 h-12 rounded-2xl bg-lime-400 text-black flex items-center justify-center mx-auto mb-4 shadow-md shadow-lime-400/20 font-black">
+            <Brain className="w-6 h-6 stroke-[2.5]" />
           </div>
+          <h2 className="text-2xl font-black text-white">Student Sign In</h2>
+          <p className="text-xs text-zinc-400 mt-1">Access your study circles and shared notes</p>
         </div>
 
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Password
-            </label>
-            <span className="text-[11px] text-indigo-600 hover:text-indigo-800 font-medium cursor-pointer">
-              Forgot password?
-            </span>
+        {error && (
+          <div className="mb-6 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+            {error}
           </div>
-          <div className="relative">
-            <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-              className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 transition-all"
-            />
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-zinc-300 mb-1.5">University Email</label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-3" />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="student@university.edu"
+                className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
+              />
+            </div>
           </div>
+
+          <div>
+            <label className="block text-xs font-bold text-zinc-300 mb-1.5">Password</label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-3" />
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-3 mt-2 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl shadow-lg shadow-lime-400/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            {submitting ? 'Verifying...' : 'Sign In'}
+            <ArrowRight className="w-4 h-4 stroke-[3]" />
+          </button>
+        </form>
+
+        <div className="mt-6 pt-6 border-t border-zinc-800/80 text-center text-xs text-zinc-400">
+          Need a student account?{' '}
+          <Link to="/register" className="font-bold text-lime-400 hover:underline">
+            Register here
+          </Link>
         </div>
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl transition-all shadow-md shadow-indigo-600/20 disabled:opacity-50 cursor-pointer"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Signing In...
-            </>
-          ) : (
-            <>
-              <LogIn className="w-4 h-4" />
-              Sign In to BrainSync
-            </>
-          )}
-        </button>
-      </form>
-
-      <div className="pt-2 text-center text-xs text-slate-500">
-        Don&apos;t have an account yet?{' '}
-        <Link to="/register" className="font-bold text-indigo-600 hover:text-indigo-700">
-          Create free student account
-        </Link>
       </div>
     </div>
   );
-};
-
-export default LoginPage;
+}

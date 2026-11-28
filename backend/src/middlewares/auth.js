@@ -1,54 +1,61 @@
 import { verifyToken } from '../utils/token.js';
 import { db } from '../config/db.js';
 
-export const authenticateUser = (req, res, next) => {
-  const authHeader = req.headers.authorization;
+export async function requireAuth(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentication required. Please log in with your student account.',
+      });
+    }
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({
-      success: false,
-      error: 'Authentication required. No token provided.',
-    });
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    if (!decoded || !decoded.id) {
+      return res.status(401).json({
+        success: false,
+        error: 'Session expired or invalid token. Please log in again.',
+      });
+    }
+
+    const student = await db.collection('profiles').findById(decoded.id);
+    if (!student) {
+      return res.status(401).json({
+        success: false,
+        error: 'Student account not found.',
+      });
+    }
+
+    if (student.is_banned) {
+      return res.status(403).json({
+        success: false,
+        error: 'Account access has been restricted. Please contact university support.',
+      });
+    }
+
+    req.user = student;
+    next();
+  } catch (err) {
+    next(err);
   }
+}
 
-  const token = authHeader.split(' ')[1];
-  const decoded = verifyToken(token);
+export async function optionalAuth(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization;
+    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
 
-  if (!decoded) {
-    return res.status(401).json({
-      success: false,
-      error: 'Invalid or expired session token. Please log in again.',
-    });
+    if (!token) return next();
+
+    const decoded = verifyToken(token);
+    if (!decoded || !decoded.id) return next();
+
+    const student = await db.collection('profiles').findById(decoded.id);
+    if (student && !student.is_banned) req.user = student;
+    return next();
+  } catch (err) {
+    return next(err);
   }
-
-  const user = db.table('users').findById(decoded.id);
-
-  if (!user) {
-    return res.status(401).json({
-      success: false,
-      error: 'User account not found.',
-    });
-  }
-
-  if (user.is_banned) {
-    return res.status(403).json({
-      success: false,
-      error: 'Account suspended. Please contact platform administration.',
-    });
-  }
-
-  req.user = {
-    id: user.id,
-    email: user.email,
-    role: user.role,
-    full_name: user.full_name,
-    avatar_url: user.avatar_url,
-    college: user.college,
-    branch: user.branch,
-    semester: user.semester,
-  };
-
-  next();
-};
-
-export default authenticateUser;
+}

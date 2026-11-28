@@ -1,80 +1,71 @@
-import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { useAuth } from './context/AuthContext';
 
-// Layouts
-import AppLayout from './layouts/AppLayout';
-import AuthLayout from './layouts/AuthLayout';
-import AdminLayout from './layouts/AdminLayout';
+// Common Layout
+import Navbar from './components/common/Navbar';
+import Footer from './components/common/Footer';
 
-// Public & Student Pages
+// Pages
 import LandingPage from './pages/LandingPage';
-import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
-import GroupsExplorePage from './pages/GroupsExplorePage';
+import GroupsPage from './pages/GroupsPage';
+import CreateGroupPage from './pages/CreateGroupPage';
 import GroupWorkspacePage from './pages/GroupWorkspacePage';
-import ResourcesExplorePage from './pages/ResourcesExplorePage';
-import UploadResourcePage from './pages/UploadResourcePage';
-import ResourceDetailPage from './pages/ResourceDetailPage';
+import ResourcesPage from './pages/ResourcesPage';
+import SessionsPage from './pages/SessionsPage';
+import AiTutorPage from './pages/AiTutorPage';
 import ProfilePage from './pages/ProfilePage';
-import SettingsPage from './pages/SettingsPage';
-import NotificationsPage from './pages/NotificationsPage';
-import AiAssistantPage from './pages/AiAssistantPage';
-import DeveloperPortalPage from './pages/DeveloperPortalPage';
 
-// Admin Pages
-import AdminDashboardPage from './pages/admin/AdminDashboardPage';
-import AdminUsersPage from './pages/admin/AdminUsersPage';
-import AdminReportsPage from './pages/admin/AdminReportsPage';
-import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage';
-
-// 404 & Error Boundary
-import NotFoundPage from './pages/NotFoundPage';
-import ErrorBoundary from './components/common/ErrorBoundary';
-
-export function App() {
-  return (
-    <ErrorBoundary>
-      <Routes>
-        {/* 1. Public Marketing Landing Page */}
-        <Route path="/" element={<LandingPage />} />
-
-        {/* 2. Authentication Pages (Redirect to dashboard if logged in) */}
-        <Route element={<AuthLayout />}>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-        </Route>
-
-        {/* 3. Authenticated Student Workspace */}
-        <Route element={<AppLayout />}>
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/groups" element={<GroupsExplorePage />} />
-          <Route path="/groups/create" element={<Navigate to="/groups" replace />} />
-          <Route path="/groups/:id" element={<GroupWorkspacePage />} />
-          <Route path="/resources" element={<ResourcesExplorePage />} />
-          <Route path="/resources/upload" element={<UploadResourcePage />} />
-          <Route path="/resources/:id" element={<ResourceDetailPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/profile/:id" element={<ProfilePage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/ai-assistant" element={<AiAssistantPage />} />
-          <Route path="/developer" element={<DeveloperPortalPage />} />
-        </Route>
-
-        {/* 4. Dedicated Administrator Console (Restricted to admin role) */}
-        <Route element={<AdminLayout />}>
-          <Route path="/admin" element={<AdminDashboardPage />} />
-          <Route path="/admin/users" element={<AdminUsersPage />} />
-          <Route path="/admin/reports" element={<AdminReportsPage />} />
-          <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
-        </Route>
-
-        {/* 5. Fallback 404 Route */}
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-    </ErrorBoundary>
-  );
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, loading } = useAuth();
+  if (loading) return null;
+  return isAuthenticated ? children : <Navigate to="/login" replace />;
 }
 
-export default App;
+export default function App() {
+  return (
+    <div className="min-h-screen flex flex-col bg-black text-zinc-100 antialiased font-sans selection:bg-lime-400 selection:text-black">
+      <Navbar />
+      <main className="flex-1">
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/groups" element={<GroupsPage />} />
+          <Route
+            path="/create-group"
+            element={
+              <ProtectedRoute>
+                <CreateGroupPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/groups/:groupId" element={<GroupWorkspacePage />} />
+          <Route path="/resources" element={<ResourcesPage />} />
+          <Route path="/sessions" element={<SessionsPage />} />
+          <Route path="/ai-tutor" element={<AiTutorPage />} />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <ProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+      <Footer />
+    </div>
+  );
+}

@@ -1,36 +1,17 @@
-/**
- * Centralized Global Error Handler Middleware
- */
-export const errorHandler = (err, req, res, next) => {
-  const statusCode = err.statusCode || (res.statusCode !== 200 ? res.statusCode : 500);
+export function errorHandler(err, req, res, next) {
+  console.error('[Error]', err.message || err);
+  if (res.headersSent) return next(err);
 
-  // Handle malformed JSON body errors from express.json()
-  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
-    return res.status(400).json({
-      success: false,
-      error: 'Invalid JSON payload received',
-    });
-  }
-
-  // Handle Zod validation errors
-  if (err.name === 'ZodError') {
-    return res.status(400).json({
-      success: false,
-      error: 'Validation Error',
-      details: err.errors?.map((e) => ({
-        path: e.path.join('.'),
-        message: e.message,
-      })) || [],
-    });
-  }
-
-  console.error(`[ERROR] ${req.method} ${req.originalUrl}:`, err.message || err);
+  const statusCode = Number.isInteger(err.statusCode) && err.statusCode >= 400 && err.statusCode < 600
+    ? err.statusCode
+    : (err.name === 'ValidationError' ? 400 : 500);
+  const message = process.env.NODE_ENV === 'development'
+    ? (err.message || 'An internal server error occurred.')
+    : (statusCode >= 500 ? 'An internal server error occurred.' : (err.publicMessage || 'The request could not be completed.'));
 
   res.status(statusCode).json({
     success: false,
-    error: err.message || 'Internal Server Error',
+    error: message,
     ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
   });
-};
-
-export default errorHandler;
+}

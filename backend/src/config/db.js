@@ -2,281 +2,174 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
-import { supabaseAdmin } from './supabase.js';
+import { supabase } from './supabase.js';
+import { config } from './env.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.resolve(__dirname, '../../data');
-const DB_FILE = path.join(DATA_DIR, 'brainsync_db.json');
-const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
+const DB_PATH = path.resolve(__dirname, '../../data/brainsync_db.json');
+const allowLocalStore = config.nodeEnv !== 'production' && !supabase;
 
-// Ensure data and uploads directories exist
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-}
-if (!fs.existsSync(UPLOADS_DIR)) {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+if (allowLocalStore && !fs.existsSync(path.dirname(DB_PATH))) {
+  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 }
 
-export const isSupabaseConfigured = () => {
-  return (
-    Boolean(process.env.SUPABASE_URL) &&
-    Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY) &&
-    !process.env.SUPABASE_URL.includes('placeholder') &&
-    !process.env.SUPABASE_SERVICE_ROLE_KEY.includes('placeholder')
-  );
-};
+let localCache = null;
 
-// Initial data without pre-seeded mock personas; preserves genuine registered users
-const generateInitialData = () => {
-  // Genuine user account: Vaishnavi Patil (SVYASA, Semester 3)
-  const genuineUser = {
-    id: 'e0e479c4-7df3-4c90-9993-9c8efcfb9a01',
-    email: 'patilvaish2117@gmail.com',
-    passwordHash: '$2b$10$KLgB9ylea3U5waGxomgTzu7JkdxKy8gnIvpsve8pqk5SA9LxYkrdW',
-    full_name: 'Vaishnavi Patil',
-    avatar_url: 'https://api.dicebear.com/7.x/initials/svg?seed=Vaishnavi%20Patil',
-    college: 'SVYASA',
-    branch: 'Computer Science & Engineering',
-    semester: 3,
-    bio: 'BrainSync Student Member',
-    role: 'student',
-    is_banned: false,
-    created_at: '2026-11-26T09:39:43.983Z',
-  };
-
+function emptyStore() {
   return {
-    users: [genuineUser],
-    profiles: [genuineUser],
-    groups: [],
-    group_members: [],
-    group_invitations: [],
-    group_join_requests: [],
-    resources: [],
-    resource_votes: [],
-    chat_messages: [],
-    discussions: [],
-    discussion_replies: [],
-    group_pomodoro_state: [],
-    study_sessions: [],
-    session_rsvps: [],
-    notifications: [],
-    reports: [],
-    audit_logs: [],
-    api_keys: [],
-    webhooks: [],
-    webhook_deliveries: [],
+    profiles: [], groups: [], group_members: [], resources: [], resource_votes: [],
+    chat_messages: [], discussions: [], discussion_replies: [], study_sessions: [],
+    session_rsvps: [], api_keys: [], webhooks: [], webhook_deliveries: [],
   };
-};
+}
 
-class DatabaseManager {
-  constructor() {
-    this.data = null;
-    this.load();
-  }
-
-  load() {
-    try {
-      if (fs.existsSync(DB_FILE)) {
-        const raw = fs.readFileSync(DB_FILE, 'utf-8');
-        this.data = JSON.parse(raw);
-
-        // Alias profiles and users
-        if (!this.data.profiles && this.data.users) {
-          this.data.profiles = this.data.users;
-        } else if (!this.data.users && this.data.profiles) {
-          this.data.users = this.data.profiles;
-        }
-
-        // Filter out any obsolete demo personas (aarav, admin@brainsync.edu, etc.)
-        if (Array.isArray(this.data.users)) {
-          this.data.users = this.data.users.filter(
-            (u) => !u.email.endsWith('@brainsync.edu') && !u.id.startsWith('u-')
-          );
-          // Ensure genuine user is preserved
-          const hasGenuine = this.data.users.some(
-            (u) => u.email.toLowerCase() === 'patilvaish2117@gmail.com'
-          );
-          if (!hasGenuine) {
-            this.data.users.push({
-              id: 'e0e479c4-7df3-4c90-9993-9c8efcfb9a01',
-              email: 'patilvaish2117@gmail.com',
-              passwordHash: '$2b$10$KLgB9ylea3U5waGxomgTzu7JkdxKy8gnIvpsve8pqk5SA9LxYkrdW',
-              full_name: 'Vaishnavi Patil',
-              avatar_url: 'https://api.dicebear.com/7.x/initials/svg?seed=Vaishnavi%20Patil',
-              college: 'SVYASA',
-              branch: 'Computer Science & Engineering',
-              semester: 3,
-              bio: 'BrainSync Student Member',
-              role: 'student',
-              is_banned: false,
-              created_at: '2026-11-26T09:39:43.983Z',
-            });
-          }
-          this.data.profiles = this.data.users;
-        }
-
-        // Clean any obsolete demo references from groups, api_keys, webhooks
-        if (Array.isArray(this.data.groups)) {
-          this.data.groups = this.data.groups.filter((g) => !g.creator_id?.startsWith('u-'));
-        }
-        if (Array.isArray(this.data.api_keys)) {
-          this.data.api_keys = this.data.api_keys.filter((k) => !k.user_id?.startsWith('u-'));
-        }
-        if (Array.isArray(this.data.webhooks)) {
-          this.data.webhooks = this.data.webhooks.filter((w) => !w.user_id?.startsWith('u-'));
-        }
-        if (Array.isArray(this.data.resources)) {
-          this.data.resources = this.data.resources.filter((r) => !r.uploader_id?.startsWith('u-'));
-        }
-
-        // Ensure all 19 tables exist
-        const requiredTables = [
-          'profiles', 'groups', 'group_members', 'group_invitations',
-          'group_join_requests', 'resources', 'resource_votes', 'chat_messages',
-          'discussions', 'discussion_replies', 'group_pomodoro_state',
-          'study_sessions', 'session_rsvps', 'notifications', 'reports',
-          'audit_logs', 'api_keys', 'webhooks', 'webhook_deliveries',
-        ];
-        for (const tbl of requiredTables) {
-          if (!this.data[tbl]) this.data[tbl] = [];
-        }
-
-        this.save();
-      } else {
-        this.data = generateInitialData();
-        this.save();
-      }
-    } catch (err) {
-      console.error('Failed to load database, initializing with genuine user:', err.message);
-      this.data = generateInitialData();
-      this.save();
+function readStore() {
+  try {
+    if (fs.existsSync(DB_PATH)) {
+      const raw = fs.readFileSync(DB_PATH, 'utf-8');
+      const parsed = JSON.parse(raw);
+      return { ...emptyStore(), ...parsed };
     }
+  } catch (err) {
+    throw new Error(`[DB] Local development database could not be read: ${err.message}`);
   }
+  return emptyStore();
+}
 
-  save() {
-    try {
-      fs.writeFileSync(DB_FILE, JSON.stringify(this.data, null, 2), 'utf-8');
-    } catch (err) {
-      console.error('Failed to write database file:', err.message);
+function writeStore(data) {
+  try {
+    const tempPath = `${DB_PATH}.tmp`;
+    fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf-8');
+    fs.renameSync(tempPath, DB_PATH);
+    localCache = data;
+  } catch (err) {
+    throw new Error(`[DB] Local development database could not be written: ${err.message}`);
+  }
+}
+
+function getLocalStore() {
+  if (!allowLocalStore) {
+    throw new Error('[DB] Local storage is disabled. Configure Supabase for this environment.');
+  }
+  if (!localCache) localCache = readStore();
+  return localCache;
+}
+
+function throwSupabaseError(operation, table, error) {
+  const wrapped = new Error(`[Supabase] ${operation} on ${table} failed: ${error.message || 'Unknown database error'}`);
+  wrapped.code = error.code;
+  wrapped.statusCode = error.status || 500;
+  throw wrapped;
+}
+
+export const db = {
+  async ping() {
+    if (supabase) {
+      const { error } = await supabase.from('profiles').select('id').limit(1);
+      if (error) throwSupabaseError('HEALTH CHECK', 'profiles', error);
+      return true;
     }
-  }
+    getLocalStore();
+    return true;
+  },
 
-  isUsingSupabase() {
-    return isSupabaseConfigured();
-  }
-
-  table(name) {
-    const canonicalName = name === 'users' ? 'profiles' : name;
-    if (!this.data[canonicalName]) {
-      this.data[canonicalName] = [];
-      this.save();
-    }
-    const collection = this.data[canonicalName];
-    const self = this;
-
+  collection(name) {
     return {
-      find(predicate = () => true) {
-        return collection.filter(predicate);
-      },
-      findById(id) {
-        return collection.find((item) => item.id === id) || null;
-      },
-      findOne(predicate) {
-        return collection.find(predicate) || null;
-      },
-      insert(record) {
-        const newRecord = {
-          id: record.id || crypto.randomUUID(),
-          created_at: record.created_at || new Date().toISOString(),
-          ...record,
-        };
-        collection.push(newRecord);
-        self.save();
-
-        // If Supabase is configured, write asynchronously in background
-        if (self.isUsingSupabase()) {
-          supabaseAdmin
-            .from(canonicalName)
-            .insert([newRecord])
-            .then(({ error }) => {
-              if (error) console.error(`[Supabase Async Insert Error - ${canonicalName}]:`, error.message);
-            })
-            .catch((e) => console.error(`[Supabase Insert Network Exception]:`, e.message));
-        }
-
-        return newRecord;
-      },
-      update(id, updates) {
-        const index = collection.findIndex((item) => item.id === id);
-        if (index === -1) return null;
-        collection[index] = {
-          ...collection[index],
-          ...updates,
-          updated_at: new Date().toISOString(),
-        };
-        self.save();
-
-        if (self.isUsingSupabase()) {
-          supabaseAdmin
-            .from(canonicalName)
-            .update(updates)
-            .eq('id', id)
-            .then(({ error }) => {
-              if (error) console.error(`[Supabase Async Update Error - ${canonicalName}]:`, error.message);
-            })
-            .catch((e) => console.error(`[Supabase Update Network Exception]:`, e.message));
-        }
-
-        return collection[index];
-      },
-      updateWhere(predicate, updates) {
-        let count = 0;
-        collection.forEach((item, index) => {
-          if (predicate(item)) {
-            collection[index] = {
-              ...item,
-              ...updates,
-              updated_at: new Date().toISOString(),
-            };
-            count++;
+      async find(filter = {}) {
+        if (supabase) {
+          let query = supabase.from(name).select('*');
+          for (const [key, value] of Object.entries(filter)) {
+            if (value !== undefined && value !== null) query = query.eq(key, value);
           }
-        });
-        if (count > 0) self.save();
-        return count;
-      },
-      delete(id) {
-        const index = collection.findIndex((item) => item.id === id);
-        if (index === -1) return false;
-        collection.splice(index, 1);
-        self.save();
-
-        if (self.isUsingSupabase()) {
-          supabaseAdmin
-            .from(canonicalName)
-            .delete()
-            .eq('id', id)
-            .then(({ error }) => {
-              if (error) console.error(`[Supabase Async Delete Error - ${canonicalName}]:`, error.message);
-            })
-            .catch((e) => console.error(`[Supabase Delete Network Exception]:`, e.message));
+          const { data, error } = await query;
+          if (error) throwSupabaseError('SELECT', name, error);
+          return Array.isArray(data) ? data : [];
         }
 
+        const items = getLocalStore()[name] || [];
+        return items.filter((item) => Object.entries(filter).every(([key, value]) => value === undefined || value === null || item[key] === value));
+      },
+
+      async findById(id) {
+        if (supabase) {
+          const { data, error } = await supabase.from(name).select('*').eq('id', id).maybeSingle();
+          if (error) throwSupabaseError('SELECT BY ID', name, error);
+          return data || null;
+        }
+        return (getLocalStore()[name] || []).find((item) => item.id === id) || null;
+      },
+
+      async findOne(filter = {}) {
+        const results = await this.find(filter);
+        return results[0] || null;
+      },
+
+      async create(doc) {
+        const record = {
+          ...doc,
+          id: doc.id || crypto.randomUUID(),
+          created_at: doc.created_at || new Date().toISOString(),
+        };
+
+        if (supabase) {
+          const { data, error } = await supabase.from(name).insert([record]).select().maybeSingle();
+          if (error) throwSupabaseError('INSERT', name, error);
+          if (!data) throw new Error(`[Supabase] INSERT on ${name} returned no record.`);
+          return data;
+        }
+
+        const store = getLocalStore();
+        if (!store[name]) store[name] = [];
+        store[name].push(record);
+        writeStore(store);
+        return record;
+      },
+
+      async update(id, updates) {
+        const updatedFields = { ...updates, updated_at: new Date().toISOString() };
+        if (supabase) {
+          const { data, error } = await supabase.from(name).update(updatedFields).eq('id', id).select().maybeSingle();
+          if (error) throwSupabaseError('UPDATE', name, error);
+          return data || null;
+        }
+
+        const store = getLocalStore();
+        const items = store[name] || [];
+        const index = items.findIndex((item) => item.id === id);
+        if (index < 0) return null;
+        items[index] = { ...items[index], ...updatedFields };
+        writeStore(store);
+        return items[index];
+      },
+
+      async delete(id) {
+        if (supabase) {
+          const { error } = await supabase.from(name).delete().eq('id', id);
+          if (error) throwSupabaseError('DELETE', name, error);
+          return true;
+        }
+
+        const store = getLocalStore();
+        if (store[name]) {
+          store[name] = store[name].filter((item) => item.id !== id);
+          writeStore(store);
+        }
         return true;
       },
-      deleteWhere(predicate) {
-        const initialLength = collection.length;
-        const remaining = collection.filter((item) => !predicate(item));
-        self.data[canonicalName] = remaining;
-        self.save();
-        return initialLength - remaining.length;
+
+      async count(filter = {}) {
+        return (await this.find(filter)).length;
       },
-      count(predicate = () => true) {
-        return collection.filter(predicate).length;
+
+      async insert(doc) {
+        return this.create(doc);
       },
     };
-  }
-}
+  },
 
-export const db = new DatabaseManager();
-export default db;
+  table(name) {
+    const tableName = name === 'users' ? 'profiles' : name;
+    return this.collection(tableName);
+  },
+};

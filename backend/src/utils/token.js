@@ -1,30 +1,14 @@
 import jwt from 'jsonwebtoken';
+import { config } from '../config/env.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'brainsync-super-secret-jwt-key-2026';
-const JWT_EXPIRES_IN = '7d';
+export function signToken(payload, expiresIn = '7d') {
+  return jwt.sign(payload, config.jwtSecret, { expiresIn });
+}
 
-export const generateToken = (user) => {
-  return jwt.sign(
-    {
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      full_name: user.full_name,
-    },
-    JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN }
-  );
-};
-
-export const verifyToken = (token) => {
+export function verifyToken(token) {
   try {
-    return jwt.verify(token, JWT_SECRET);
+    return jwt.verify(token, config.jwtSecret);
   } catch (err) {
     return null;
   }
-};
-
-export default {
-  generateToken,
-  verifyToken,
-};
+}

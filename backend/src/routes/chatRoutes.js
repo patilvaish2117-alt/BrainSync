@@ -1,13 +1,11 @@
-import { Router } from 'express';
-import { getMessages, sendMessage, deleteMessage } from '../controllers/chatController.js';
-import { authenticateUser } from '../middlewares/auth.js';
+import express from 'express';
+import * as chatController from '../controllers/chatController.js';
+import { requireAuth } from '../middlewares/auth.js';
+import { requireGroupMembership } from '../middlewares/groupAuth.js';
 
-const router = Router();
+const router = express.Router();
 
-router.use(authenticateUser);
-
-router.get('/groups/:id/messages', getMessages);
-router.post('/groups/:id/messages', sendMessage);
-router.delete('/groups/:id/messages/:messageId', deleteMessage);
+router.get('/:groupId/messages', requireAuth, requireGroupMembership, chatController.getMessages);
+router.post('/:groupId/messages', requireAuth, requireGroupMembership, chatController.sendMessage);
 
 export default router;

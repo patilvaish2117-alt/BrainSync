@@ -1,31 +1,41 @@
 import { createClient } from '@supabase/supabase-js';
-import dotenv from 'dotenv';
+import { config } from './env.js';
 
-dotenv.config();
+let supabaseClient = null;
 
-const supabaseUrl = process.env.SUPABASE_URL || 'https://placeholder.supabase.co';
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || 'placeholder-service-key';
+if (config.supabaseUrl) {
+  if (!config.supabaseUrl.startsWith('https://')) {
+    throw new Error('SUPABASE_URL must be a valid HTTPS project URL.');
+  }
 
-const isConfigured = 
-  process.env.SUPABASE_URL && 
-  process.env.SUPABASE_SERVICE_ROLE_KEY && 
-  !process.env.SUPABASE_URL.includes('placeholder') &&
-  !process.env.SUPABASE_SERVICE_ROLE_KEY.includes('placeholder');
+  if (!config.supabaseServiceKey) {
+    throw new Error('SUPABASE_SERVICE_ROLE_KEY is required by the BrainSync Express backend. Do not use the anon/publishable key here.');
+  }
 
-if (!isConfigured) {
-  console.warn('⚠️  Supabase Admin Client: Using placeholder credentials. Set real SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env before executing database queries.');
+  try {
+    supabaseClient = createClient(config.supabaseUrl, config.supabaseServiceKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+      global: {
+        fetch: (url, options = {}) => fetch(url, {
+          ...options,
+          signal: options.signal || AbortSignal.timeout(10000),
+        }),
+      },
+    });
+    console.log('[Supabase] Service-role client configured.');
+  } catch (err) {
+    throw new Error(`Unable to configure Supabase client: ${err.message}`);
+  }
+} else if (config.nodeEnv === 'production') {
+  throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required in production.');
+} else {
+  console.warn('[Supabase] No cloud database configured. Local JSON storage is enabled for development only.');
 }
 
-/**
- * Supabase Admin Client (Service Role)
- * Used strictly in the backend to perform privileged operations and verify JWT tokens.
- * NEVER expose this or the service key to the frontend.
- */
-export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false,
-  },
-});
-
-export default supabaseAdmin;
+export const supabase = supabaseClient;
+export const supabaseAdmin = supabaseClient;
+export const isSupabaseLive = Boolean(supabaseClient);

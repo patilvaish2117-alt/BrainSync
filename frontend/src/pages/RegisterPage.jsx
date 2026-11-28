@@ -1,232 +1,195 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import {
-  User,
-  Mail,
-  Lock,
-  GraduationCap,
-  Building2,
-  BookOpen,
-  UserPlus,
-  AlertCircle,
-  Loader2,
-} from 'lucide-react';
-import { formatErrorMessage } from '../utils/errorHelper';
-import toast from 'react-hot-toast';
+import { Brain, Lock, Mail, User, Building, BookOpen, ArrowRight } from 'lucide-react';
 
-export const RegisterPage = () => {
+export default function RegisterPage() {
+  const navigate = useNavigate();
+  const { register } = useAuth();
   const [formData, setFormData] = useState({
     full_name: '',
     email: '',
     password: '',
     college: '',
-    branch: 'Computer Science & Engineering',
-    semester: '6',
+    branch: '',
+    semester: '1',
+    bio: '',
   });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  const { register } = useAuth();
-  const navigate = useNavigate();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const handleChange = (e) => {
-    setFormData((prev) => ({
-      ...prev,
-      [e.target.name]: e.target.value,
-    }));
+    setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
+
     if (!formData.full_name || !formData.email || !formData.password) {
-      setError('Please fill in your name, email, and password.');
+      setError('Please provide your full name, email, and password.');
       return;
     }
+
     if (formData.password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
     }
 
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await register(formData);
-      if (res && !res.success) {
-        setError(formatErrorMessage(res.error, 'Registration failed. Please check your details.'));
-        return;
-      }
+    setSubmitting(true);
+    const res = await register(formData);
+    setSubmitting(false);
+
+    if (res.success) {
       navigate('/dashboard');
-    } catch (err) {
-      const msg = formatErrorMessage(err, 'Registration failed. Please check your details.');
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setLoading(false);
+    } else {
+      setError(res.error || 'Registration failed');
     }
   };
 
   return (
-    <div className="w-full max-w-md mx-auto space-y-6">
-      <div className="text-center sm:text-left">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Create student account
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Join peer study circles, access notes, and sync focus timers.
-        </p>
-      </div>
-
-      {error && (
-        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>
-            {typeof error === 'object' && error !== null
-              ? error.message || error.code || 'Registration failed'
-              : String(error)}
-          </span>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-3.5">
-        <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-            Full Name *
-          </label>
-          <div className="relative">
-            <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
-            <input
-              type="text"
-              name="full_name"
-              value={formData.full_name}
-              onChange={handleChange}
-              placeholder="e.g. Priyanshu Verma"
-              required
-              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
-            />
+    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 bg-black py-12">
+      <div className="w-full max-w-lg bg-zinc-950 border border-zinc-800 rounded-3xl p-8 shadow-2xl">
+        <div className="text-center mb-8">
+          <div className="w-12 h-12 rounded-2xl bg-lime-400 text-black flex items-center justify-center mx-auto mb-4 shadow-md shadow-lime-400/20 font-black">
+            <Brain className="w-6 h-6 stroke-[2.5]" />
           </div>
+          <h2 className="text-2xl font-black text-white">Student Registration</h2>
+          <p className="text-xs text-zinc-400 mt-1">Join the BrainSync university study platform</p>
         </div>
 
-        <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-            Institutional Email *
-          </label>
-          <div className="relative">
-            <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
-            <input
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              placeholder="e.g. student@college.edu"
-              required
-              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
-            />
+        {error && (
+          <div className="mb-6 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold">
+            {error}
           </div>
-        </div>
+        )}
 
-        <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-            Password (min 6 characters) *
-          </label>
-          <div className="relative">
-            <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
-            <input
-              type="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              placeholder="••••••••"
-              required
-              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-            College / University
-          </label>
-          <div className="relative">
-            <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
-            <input
-              type="text"
-              name="college"
-              value={formData.college}
-              onChange={handleChange}
-              placeholder="e.g. National Institute of Technology"
-              className="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-              Branch / Major
-            </label>
+            <label className="block text-xs font-bold text-zinc-300 mb-1.5">Full Name *</label>
             <div className="relative">
-              <GraduationCap className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+              <User className="w-4 h-4 text-zinc-500 absolute left-3.5 top-3" />
               <input
                 type="text"
-                name="branch"
-                value={formData.branch}
+                required
+                name="full_name"
+                value={formData.full_name}
                 onChange={handleChange}
-                placeholder="e.g. CSE / IT"
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
+                placeholder="e.g. Vaishnavi Patil"
+                className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-              Semester
-            </label>
+            <label className="block text-xs font-bold text-zinc-300 mb-1.5">University Email *</label>
             <div className="relative">
-              <BookOpen className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+              <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-3" />
+              <input
+                type="email"
+                required
+                name="email"
+                value={formData.email}
+                onChange={handleChange}
+                placeholder="student@university.edu"
+                className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 mb-1.5">College / University</label>
+              <div className="relative">
+                <Building className="w-4 h-4 text-zinc-500 absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  name="college"
+                  value={formData.college}
+                  onChange={handleChange}
+                  placeholder="e.g. SVYASA University"
+                  className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 mb-1.5">Major / Branch</label>
+              <div className="relative">
+                <BookOpen className="w-4 h-4 text-zinc-500 absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  name="branch"
+                  value={formData.branch}
+                  onChange={handleChange}
+                  placeholder="e.g. Computer Science"
+                  className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 mb-1.5">Semester</label>
               <select
                 name="semester"
                 value={formData.semester}
                 onChange={handleChange}
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 bg-white"
+                className="w-full px-3 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
               >
                 {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
-                  <option key={s} value={String(s)}>
-                    Semester {s}
-                  </option>
+                  <option key={s} value={s}>Semester {s}</option>
                 ))}
               </select>
             </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 mb-1.5">Password *</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-3" />
+                <input
+                  type="password"
+                  required
+                  name="password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  placeholder="At least 6 characters"
+                  className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
+                />
+              </div>
+            </div>
           </div>
+
+          <div>
+            <label className="block text-xs font-bold text-zinc-300 mb-1.5">Short Bio</label>
+            <textarea
+              rows={2}
+              name="bio"
+              value={formData.bio}
+              onChange={handleChange}
+              placeholder="e.g. Preparing for GATE / Operating Systems focus."
+              className="w-full px-3 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-3 mt-4 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl shadow-lg shadow-lime-400/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            {submitting ? 'Creating Student Profile...' : 'Complete Registration'}
+            <ArrowRight className="w-4 h-4 stroke-[3]" />
+          </button>
+        </form>
+
+        <div className="mt-6 pt-6 border-t border-zinc-800/80 text-center text-xs text-zinc-400">
+          Already registered?{' '}
+          <Link to="/login" className="font-bold text-lime-400 hover:underline">
+            Sign In here
+          </Link>
         </div>
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full mt-2 inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl transition-all shadow-md shadow-indigo-600/20 disabled:opacity-50 cursor-pointer"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Setting up account...
-            </>
-          ) : (
-            <>
-              <UserPlus className="w-4 h-4" />
-              Create Student Account
-            </>
-          )}
-        </button>
-      </form>
-
-      <div className="text-center text-xs text-slate-500">
-        Already registered?{' '}
-        <Link to="/login" className="font-bold text-indigo-600 hover:text-indigo-700">
-          Sign into existing account
-        </Link>
       </div>
     </div>
   );
-};
-
-export default RegisterPage;
+}

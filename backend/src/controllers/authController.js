@@ -1,282 +1,116 @@
 import bcrypt from 'bcryptjs';
-import crypto from 'crypto';
 import { db } from '../config/db.js';
-import { generateToken } from '../utils/token.js';
-import { profileService, isSupabaseConfigured } from '../services/supabaseService.js';
+import { signToken } from '../utils/token.js';
 
-export const register = async (req, res) => {
+function safeProfile(profile) {
+  if (!profile) return profile;
+  const { passwordHash, password_hash, ...safe } = profile;
+  return safe;
+}
+
+export async function register(req, res, next) {
   try {
-    const { email, password, full_name, college, branch, semester, bio } = req.body;
+    const { email, password, college, branch, semester, bio } = req.body;
+    const full_name = req.body.full_name || req.body.fullName;
 
-    if (!email || !password || !full_name) {
-      return res.status(400).json({
-        success: false,
-        error: 'Email, password, and full name are required.',
-      });
+    if (typeof email !== 'string' || typeof password !== 'string' || typeof full_name !== 'string' || !email.trim() || !password || !full_name.trim()) {
+      return res.status(400).json({ success: false, error: 'Email, password, and full name are required for student registration.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
-
-    // Check existing in active database
-    let existing = db.table('profiles').findOne((u) => u.email.toLowerCase() === normalizedEmail);
-    if (!existing && isSupabaseConfigured()) {
-      try {
-        existing = await profileService.getByEmail(normalizedEmail);
-      } catch (e) {
-        console.warn('[Supabase Check Warning]:', e.message);
-      }
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid email address.' });
     }
-
+    const existing = await db.collection('profiles').findOne({ email: cleanEmail });
     if (existing) {
-      return res.status(409).json({
-        success: false,
-        error: 'An account with this email address already exists.',
-      });
+      return res.status(409).json({ success: false, error: 'A student account with this email address already exists. Please log in.' });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password, salt);
-    const userId = crypto.randomUUID();
-
-    const newProfile = {
-      id: userId,
-      email: normalizedEmail,
+    const passwordHash = await bcrypt.hash(password, 12);
+    const studentProfile = await db.collection('profiles').create({
+      email: cleanEmail,
       passwordHash,
       full_name: full_name.trim(),
-      avatar_url: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(full_name)}`,
-      college: college?.trim() || 'University Student',
-      branch: branch?.trim() || 'General Engineering',
-      semester: Number(semester) || 1,
-      bio: bio?.trim() || 'BrainSync Student Member',
+      college: typeof college === 'string' && college.trim() ? college.trim() : 'University Student',
+      branch: typeof branch === 'string' && branch.trim() ? branch.trim() : 'Engineering',
+      semester: Number.parseInt(semester, 10) || 1,
+      bio: typeof bio === 'string' && bio.trim() ? bio.trim() : 'BrainSync Student Member',
+      avatar_url: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(full_name.trim())}`,
       role: 'student',
       is_banned: false,
-    };
+    });
 
-    // Save to local active store
-    const createdUser = db.table('profiles').insert(newProfile);
-
-    // If Supabase is connected, sync to profiles table
-    if (isSupabaseConfigured()) {
-      try {
-        await profileService.create(newProfile);
-      } catch (err) {
-        console.warn('[Supabase Sync Warning on Register]:', err.message);
-      }
-    }
-
-    const token = generateToken(createdUser);
-
-    return res.status(201).json({
+    const token = signToken({ id: studentProfile.id, email: studentProfile.email, role: 'student' });
+    res.status(201).json({
       success: true,
-      message: 'Registration successful! Welcome to BrainSync.',
+      message: 'Student account registered successfully! Welcome to BrainSync.',
       token,
-      user: {
-        id: createdUser.id,
-        email: createdUser.email,
-        full_name: createdUser.full_name,
-        avatar_url: createdUser.avatar_url,
-        college: createdUser.college,
-        branch: createdUser.branch,
-        semester: createdUser.semester,
-        bio: createdUser.bio,
-        role: createdUser.role,
-      },
+      user: safeProfile(studentProfile),
     });
   } catch (err) {
-    console.error('[Register Error]:', err);
-    return res.status(500).json({
-      success: false,
-      error: 'An unexpected error occurred during registration. Please try again.',
-    });
+    if (err.code === '23505') {
+      return res.status(409).json({ success: false, error: 'A student account with this email address already exists. Please log in.' });
+    }
+    next(err);
   }
-};
+}
 
-export const login = async (req, res) => {
+export async function login(req, res, next) {
   try {
     const { email, password } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        error: 'Email and password are required.',
-      });
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+      return res.status(400).json({ success: false, error: 'Please enter your registered email and password.' });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
-
-    let user = db.table('profiles').findOne((u) => u.email.toLowerCase() === normalizedEmail);
-
-    if (!user && isSupabaseConfigured()) {
-      try {
-        user = await profileService.getByEmail(normalizedEmail);
-      } catch (e) {
-        console.warn('[Supabase Login Query Warning]:', e.message);
-      }
+    const cleanEmail = email.trim().toLowerCase();
+    const student = await db.collection('profiles').findOne({ email: cleanEmail });
+    if (!student || student.is_banned) {
+      return res.status(401).json({ success: false, error: 'Invalid email or password.' });
     }
 
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid email or password.',
-      });
+    const storedHash = student.passwordHash || student.password_hash;
+    if (!storedHash) {
+      return res.status(401).json({ success: false, error: 'This account needs a password reset before it can be used.' });
     }
 
-    if (user.is_banned) {
-      return res.status(403).json({
-        success: false,
-        error: 'Your account has been suspended by an administrator.',
-      });
+    const passwordMatches = await bcrypt.compare(password, storedHash);
+    if (!passwordMatches) {
+      return res.status(401).json({ success: false, error: 'Invalid email or password.' });
     }
 
-    const isMatch = await bcrypt.compare(password, user.passwordHash);
-    if (!isMatch) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid email or password.',
-      });
-    }
-
-    const token = generateToken(user);
-
-    return res.status(200).json({
-      success: true,
-      message: 'Welcome back!',
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        full_name: user.full_name,
-        avatar_url: user.avatar_url,
-        college: user.college,
-        branch: user.branch,
-        semester: user.semester,
-        bio: user.bio,
-        role: user.role,
-      },
-    });
+    const token = signToken({ id: student.id, email: student.email, role: 'student' });
+    res.json({ success: true, message: 'Student authentication successful.', token, user: safeProfile(student) });
   } catch (err) {
-    console.error('[Login Error]:', err);
-    return res.status(500).json({
-      success: false,
-      error: 'An unexpected error occurred during login. Please try again.',
-    });
+    next(err);
   }
-};
+}
 
-export const getMe = async (req, res) => {
+export async function getMe(req, res, next) {
   try {
-    const user = db.table('profiles').findById(req.user.id);
-    if (!user) {
-      return res.status(404).json({ success: false, error: 'User not found' });
-    }
-
-    const joinedGroupsCount = db.table('group_members').count((m) => m.user_id === user.id);
-    const uploadedResourcesCount = db.table('resources').count((r) => r.uploader_id === user.id);
-    const unreadNotifications = db.table('notifications').count((n) => n.user_id === user.id && !n.is_read);
-
-    return res.status(200).json({
-      success: true,
-      user: {
-        id: user.id,
-        email: user.email,
-        full_name: user.full_name,
-        avatar_url: user.avatar_url,
-        college: user.college,
-        branch: user.branch,
-        semester: user.semester,
-        bio: user.bio,
-        role: user.role,
-        joinedGroupsCount,
-        uploadedResourcesCount,
-        unreadNotifications,
-        created_at: user.created_at,
-      },
-    });
+    res.json({ success: true, user: safeProfile(req.user) });
   } catch (err) {
-    console.error('[GetMe Error]:', err);
-    return res.status(500).json({ success: false, error: 'Failed to retrieve profile.' });
+    next(err);
   }
-};
+}
 
-export const updateProfile = async (req, res) => {
+export async function updateProfile(req, res, next) {
   try {
     const { full_name, college, branch, semester, bio, avatar_url } = req.body;
+    const updates = {};
+    if (typeof full_name === 'string' && full_name.trim()) updates.full_name = full_name.trim();
+    if (typeof college === 'string') updates.college = college.trim();
+    if (typeof branch === 'string') updates.branch = branch.trim();
+    if (semester !== undefined) updates.semester = Number.parseInt(semester, 10);
+    if (typeof bio === 'string') updates.bio = bio.trim();
+    if (typeof avatar_url === 'string' && avatar_url.trim()) updates.avatar_url = avatar_url.trim();
 
-    const updates = {
-      ...(full_name && { full_name: full_name.trim() }),
-      ...(college && { college: college.trim() }),
-      ...(branch && { branch: branch.trim() }),
-      ...(semester && { semester: Number(semester) }),
-      ...(bio !== undefined && { bio: bio.trim() }),
-      ...(avatar_url && { avatar_url }),
-    };
-
-    const updated = db.table('profiles').update(req.user.id, updates);
-
-    if (isSupabaseConfigured()) {
-      try {
-        await profileService.update(req.user.id, updates);
-      } catch (err) {
-        console.warn('[Supabase Sync Warning on Profile Update]:', err.message);
-      }
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: 'Profile updated successfully!',
-      user: {
-        id: updated.id,
-        email: updated.email,
-        full_name: updated.full_name,
-        avatar_url: updated.avatar_url,
-        college: updated.college,
-        branch: updated.branch,
-        semester: updated.semester,
-        bio: updated.bio,
-        role: updated.role,
-      },
-    });
+    const updated = await db.collection('profiles').update(req.user.id, updates);
+    if (!updated) return res.status(404).json({ success: false, error: 'Student profile not found.' });
+    res.json({ success: true, message: 'Academic profile updated successfully.', user: safeProfile(updated) });
   } catch (err) {
-    console.error('[UpdateProfile Error]:', err);
-    return res.status(500).json({ success: false, error: 'Failed to update profile.' });
+    next(err);
   }
-};
-
-export const getUserById = async (req, res) => {
-  try {
-    const user = db.table('profiles').findById(req.params.id);
-    if (!user) {
-      return res.status(404).json({ success: false, error: 'User not found' });
-    }
-
-    const joinedGroups = db.table('group_members').find((m) => m.user_id === user.id);
-    const uploadedResources = db.table('resources').find((r) => r.uploader_id === user.id);
-
-    return res.status(200).json({
-      success: true,
-      user: {
-        id: user.id,
-        full_name: user.full_name,
-        avatar_url: user.avatar_url,
-        college: user.college,
-        branch: user.branch,
-        semester: user.semester,
-        bio: user.bio,
-        joinedGroupsCount: joinedGroups.length,
-        uploadedResourcesCount: uploadedResources.length,
-        created_at: user.created_at,
-      },
-    });
-  } catch (err) {
-    console.error('[GetUserById Error]:', err);
-    return res.status(500).json({ success: false, error: 'Failed to retrieve user.' });
-  }
-};
-
-export default {
-  register,
-  login,
-  getMe,
-  updateProfile,
-  getUserById,
-};
+}

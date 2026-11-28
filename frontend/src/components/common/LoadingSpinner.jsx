@@ -1,19 +1,8 @@
-import React from 'react';
-import { Loader2 } from 'lucide-react';
-
-export const LoadingSpinner = ({ size = 'default', text = 'Loading...' }) => {
-  const sizeClasses = {
-    small: 'w-4 h-4',
-    default: 'w-8 h-8',
-    large: 'w-12 h-12',
-  };
-
+export function LoadingSpinner({ text = 'Loading...' }) {
   return (
-    <div className="flex flex-col items-center justify-center py-12 px-4 space-y-3">
-      <Loader2 className={`${sizeClasses[size] || sizeClasses.default} animate-spin text-indigo-600`} />
-      {text && <p className="text-sm font-medium text-slate-500 animate-pulse">{text}</p>}
+    <div className="flex flex-col items-center justify-center p-12 gap-3">
+      <div className="w-8 h-8 rounded-full border-2 border-lime-400 border-t-transparent animate-spin" />
+      {text && <p className="text-xs font-semibold text-zinc-400 animate-pulse">{text}</p>}
     </div>
   );
-};
-
-export default LoadingSpinner;
+}

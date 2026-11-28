@@ -1,367 +1,229 @@
+import crypto from 'crypto';
 import { db } from '../config/db.js';
-import { dispatchWebhookEvent } from '../services/webhookService.js';
-import { explainAcademicConcept, summarizeStudyNotes, generatePracticeQuiz } from '../services/geminiService.js';
+import * as aiService from '../services/aiService.js';
 
-/**
- * Standard paginator helper
- */
-const paginate = (items, pageQuery, limitQuery) => {
-  const page = Math.max(1, parseInt(pageQuery, 10) || 1);
-  const limit = Math.min(100, Math.max(1, parseInt(limitQuery, 10) || 10));
-  const total = items.length;
-  const totalPages = Math.ceil(total / limit) || 1;
-  const startIndex = (page - 1) * limit;
-  const endIndex = startIndex + limit;
-  const data = items.slice(startIndex, endIndex);
-
-  return {
-    data,
-    pagination: {
-      page,
-      limit,
-      total,
-      totalPages,
-      hasNext: page < totalPages,
-      hasPrev: page > 1,
+export function getV1Root(req, res) {
+  res.json({
+    service: 'BrainSync Student Platform REST API v1',
+    version: '1.0.0',
+    documentation: '/api-docs',
+    endpoints: {
+      ai_tutor: 'POST /api/v1/ai/tutor',
+      keys: 'GET /api/v1/keys, POST /api/v1/keys, DELETE /api/v1/keys/:id',
+      webhooks: 'GET /api/v1/webhooks, POST /api/v1/webhooks, DELETE /api/v1/webhooks/:id',
+      export_groups: 'GET /api/v1/export/groups',
+      export_resources: 'GET /api/v1/export/resources',
     },
-  };
-};
+  });
+}
 
-// -----------------------------------------------------------------------------
-// RESOURCES
-// -----------------------------------------------------------------------------
-export const listV1Resources = (req, res) => {
-  const { search, subject, semester, type, resource_type, sort, page, limit } = req.query;
-  let resources = db.table('resources').find();
+// AI Study Assistant
+export async function handleAiTutor(req, res, next) {
+  try {
+    const { prompt, subject, topic } = req.body;
+    if (!prompt || !prompt.trim()) {
+      return res.status(400).json({ success: false, error: 'Student prompt is required.' });
+    }
 
-  if (subject && subject !== 'All') {
-    resources = resources.filter((r) => r.subject.toLowerCase() === subject.toLowerCase());
+    const result = await aiService.askAiTutor({ prompt, subject, topic });
+    const statusCode = result.success ? 200 : result.configured === false ? 503 : 500;
+    res.status(statusCode).json(result);
+  } catch (err) {
+    next(err);
   }
+}
 
-  if (semester && semester !== 'All') {
-    resources = resources.filter((r) => r.semester === Number(semester));
+// Data Export Endpoints
+export async function exportGroups(req, res, next) {
+  try {
+    const allGroups = await db.collection('groups').find();
+    const allMemberships = await db.collection('group_members').find();
+    const userMemberships = allMemberships.filter((membership) => membership.user_id === req.apiKey.user_id);
+    const memberGroupIds = new Set(userMemberships.map((membership) => membership.group_id));
+    const groups = allGroups.filter((group) => !group.is_private || memberGroupIds.has(group.id));
+
+    const exported = groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      subject: g.subject,
+      description: g.description,
+      is_private: g.is_private,
+      member_count: allMemberships.filter((membership) => membership.group_id === g.id).length,
+      created_at: g.created_at,
+    }));
+
+    res.json({
+      success: true,
+      count: exported.length,
+      exported_at: new Date().toISOString(),
+      data: exported,
+    });
+  } catch (err) {
+    next(err);
   }
+}
 
-  const targetType = type || resource_type;
-  if (targetType && targetType !== 'All') {
-    resources = resources.filter((r) => r.resource_type.toLowerCase() === targetType.toLowerCase());
-  }
-
-  if (search) {
-    const q = search.toLowerCase();
-    resources = resources.filter(
-      (r) =>
-        r.title.toLowerCase().includes(q) ||
-        r.description.toLowerCase().includes(q) ||
-        r.subject.toLowerCase().includes(q)
-    );
-  }
-
-  if (sort === 'downloads') {
-    resources.sort((a, b) => (b.download_count || 0) - (a.download_count || 0));
-  } else if (sort === 'upvotes') {
-    resources.sort((a, b) => (b.upvotes_count || 0) - (a.upvotes_count || 0));
-  } else {
-    resources.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  }
-
-  const enriched = resources.map((r) => {
-    const uploader = db.table('users').findById(r.uploader_id);
-    return {
+export async function exportResources(req, res, next) {
+  try {
+    const allResources = await db.collection('resources').find();
+    const memberships = await db.collection('group_members').find({ user_id: req.apiKey.user_id });
+    const memberGroupIds = new Set(memberships.map((membership) => membership.group_id));
+    const resources = allResources.filter((resource) => !resource.group_id || memberGroupIds.has(resource.group_id));
+    const exported = resources.map((r) => ({
       id: r.id,
       title: r.title,
-      description: r.description,
       subject: r.subject,
       semester: r.semester,
       resource_type: r.resource_type,
-      file_url: r.file_url,
       file_name: r.file_name,
-      file_size: r.file_size,
       download_count: r.download_count,
       upvotes_count: r.upvotes_count,
-      uploader: {
-        id: uploader?.id || r.uploader_id,
-        full_name: uploader?.full_name || 'Anonymous Student',
-        college: uploader?.college,
-      },
       created_at: r.created_at,
-    };
-  });
+    }));
 
-  const paginated = paginate(enriched, page, limit);
-
-  res.status(200).json({
-    success: true,
-    ...paginated,
-  });
-};
-
-export const getV1ResourceById = (req, res) => {
-  const resource = db.table('resources').findById(req.params.id);
-  if (!resource) {
-    return res.status(404).json({ success: false, error: 'Resource not found.' });
-  }
-
-  const uploader = db.table('users').findById(resource.uploader_id);
-  const group = resource.group_id ? db.table('groups').findById(resource.group_id) : null;
-
-  res.status(200).json({
-    success: true,
-    data: {
-      ...resource,
-      uploader: {
-        id: uploader?.id || resource.uploader_id,
-        full_name: uploader?.full_name || 'Anonymous Student',
-        college: uploader?.college,
-      },
-      group: group ? { id: group.id, name: group.name, subject: group.subject } : null,
-    },
-  });
-};
-
-export const createV1Resource = (req, res) => {
-  const { title, description, subject, semester, resource_type, file_url, file_name } = req.body;
-
-  if (!title || !subject) {
-    return res.status(400).json({
-      success: false,
-      error: 'Title and subject are required.',
+    res.json({
+      success: true,
+      count: exported.length,
+      exported_at: new Date().toISOString(),
+      data: exported,
     });
-  }
-
-  const newResource = db.table('resources').insert({
-    title,
-    description: description || '',
-    subject,
-    semester: Number(semester) || 1,
-    resource_type: resource_type || 'notes',
-    storage_path: 'api_upload',
-    file_url: file_url || '/uploads/sample_virtual_memory_cheatsheet.pdf',
-    file_name: file_name || 'document.pdf',
-    file_size: 1024000,
-    file_mime_type: 'application/pdf',
-    uploader_id: req.user.id,
-    group_id: null,
-    download_count: 0,
-    upvotes_count: 0,
-  });
-
-  // Webhook event dispatch
-  dispatchWebhookEvent('resource.created', {
-    id: newResource.id,
-    title: newResource.title,
-    subject: newResource.subject,
-    uploader: req.user.full_name,
-    file_url: newResource.file_url,
-  });
-
-  res.status(201).json({
-    success: true,
-    message: 'Resource created successfully via API v1.',
-    data: newResource,
-  });
-};
-
-export const deleteV1Resource = (req, res) => {
-  const resource = db.table('resources').findById(req.params.id);
-  if (!resource) {
-    return res.status(404).json({ success: false, error: 'Resource not found.' });
-  }
-
-  if (resource.uploader_id !== req.user.id && req.user.role !== 'admin') {
-    return res.status(403).json({ success: false, error: 'Permission denied.' });
-  }
-
-  db.table('resources').delete(resource.id);
-  db.table('resource_votes').deleteWhere((v) => v.resource_id === resource.id);
-
-  res.status(200).json({
-    success: true,
-    message: 'Resource deleted successfully.',
-  });
-};
-
-// -----------------------------------------------------------------------------
-// GROUPS
-// -----------------------------------------------------------------------------
-export const listV1Groups = (req, res) => {
-  const { search, subject, page, limit } = req.query;
-  let groups = db.table('groups').find((g) => !g.is_private);
-
-  if (subject && subject !== 'All') {
-    groups = groups.filter((g) => g.subject.toLowerCase() === subject.toLowerCase());
-  }
-
-  if (search) {
-    const q = search.toLowerCase();
-    groups = groups.filter(
-      (g) =>
-        g.name.toLowerCase().includes(q) ||
-        g.description.toLowerCase().includes(q) ||
-        g.subject.toLowerCase().includes(q)
-    );
-  }
-
-  groups.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
-  const enriched = groups.map((g) => {
-    const memberCount = db.table('group_members').count((m) => m.group_id === g.id);
-    const resourceCount = db.table('resources').count((r) => r.group_id === g.id);
-    return {
-      id: g.id,
-      name: g.name,
-      description: g.description,
-      subject: g.subject,
-      memberCount,
-      resourceCount,
-      avatar_url: g.avatar_url,
-      created_at: g.created_at,
-    };
-  });
-
-  const paginated = paginate(enriched, page, limit);
-
-  res.status(200).json({
-    success: true,
-    ...paginated,
-  });
-};
-
-export const getV1GroupById = (req, res) => {
-  const group = db.table('groups').findById(req.params.id);
-  if (!group) {
-    return res.status(404).json({ success: false, error: 'Study group not found.' });
-  }
-
-  const memberCount = db.table('group_members').count((m) => m.group_id === group.id);
-  const resourceCount = db.table('resources').count((r) => r.group_id === group.id);
-  const discussionCount = db.table('discussions').count((d) => d.group_id === group.id);
-
-  res.status(200).json({
-    success: true,
-    data: {
-      ...group,
-      memberCount,
-      resourceCount,
-      discussionCount,
-    },
-  });
-};
-
-// -----------------------------------------------------------------------------
-// STUDY SESSIONS
-// -----------------------------------------------------------------------------
-export const listV1Sessions = (req, res) => {
-  const { page, limit } = req.query;
-  const sessions = db.table('study_sessions').find();
-  sessions.sort((a, b) => new Date(a.scheduled_start) - new Date(b.scheduled_start));
-
-  const enriched = sessions.map((s) => {
-    const group = db.table('groups').findById(s.group_id);
-    const creator = db.table('users').findById(s.creator_id);
-    const rsvps = db.table('session_rsvps').find((r) => r.session_id === s.id);
-
-    return {
-      id: s.id,
-      title: s.title,
-      description: s.description,
-      scheduled_start: s.scheduled_start,
-      duration_minutes: s.duration_minutes,
-      meeting_link: s.meeting_link,
-      group: group ? { id: group.id, name: group.name, subject: group.subject } : null,
-      creator: creator ? { id: creator.id, full_name: creator.full_name } : null,
-      attendees_count: rsvps.filter((r) => r.status === 'going').length,
-      created_at: s.created_at,
-    };
-  });
-
-  const paginated = paginate(enriched, page, limit);
-
-  res.status(200).json({
-    success: true,
-    ...paginated,
-  });
-};
-
-// -----------------------------------------------------------------------------
-// PLATFORM STATS
-// -----------------------------------------------------------------------------
-export const getV1Stats = (req, res) => {
-  const totalUsers = db.table('users').count();
-  const totalGroups = db.table('groups').count();
-  const totalResources = db.table('resources').count();
-  const totalDiscussions = db.table('discussions').count();
-  const resources = db.table('resources').find();
-  const totalDownloads = resources.reduce((acc, r) => acc + (r.download_count || 0), 0);
-  const totalUpvotes = resources.reduce((acc, r) => acc + (r.upvotes_count || 0), 0);
-
-  res.status(200).json({
-    success: true,
-    data: {
-      totalUsers,
-      totalGroups,
-      totalResources,
-      totalDiscussions,
-      totalDownloads,
-      totalUpvotes,
-      version: '1.0.0',
-      uptime_seconds: process.uptime(),
-    },
-  });
-};
-
-// -----------------------------------------------------------------------------
-// AI ENDPOINTS FOR API v1
-// -----------------------------------------------------------------------------
-export const v1AiExplain = async (req, res, next) => {
-  try {
-    const { question, subject, context } = req.body;
-    if (!question) {
-      return res.status(400).json({ success: false, error: 'Question is required.' });
-    }
-    const result = await explainAcademicConcept({ question, subject, context });
-    res.status(200).json({ success: true, data: result });
   } catch (err) {
     next(err);
   }
-};
+}
 
-export const v1AiSummarize = async (req, res, next) => {
+// API Keys Management
+export async function listKeys(req, res, next) {
   try {
-    const { text, title, subject, target_length } = req.body;
-    if (!text || text.length < 20) {
-      return res.status(400).json({ success: false, error: 'Text of at least 20 chars required.' });
-    }
-    const result = await summarizeStudyNotes({ text, title, subject, target_length });
-    res.status(200).json({ success: true, data: result });
+    const keys = await db.collection('api_keys').find({ user_id: req.user.id });
+    const safe = keys.map(({ key_hash, ...rest }) => rest);
+    res.json({ success: true, count: safe.length, keys: safe });
   } catch (err) {
     next(err);
   }
-};
+}
 
-export const v1AiQuiz = async (req, res, next) => {
+export async function createKey(req, res, next) {
   try {
-    const { topic, subject, count } = req.body;
-    if (!topic) {
-      return res.status(400).json({ success: false, error: 'Topic is required.' });
+    const { name, scopes } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, error: 'Key name is required.' });
     }
-    const result = await generatePracticeQuiz({ topic, subject, count });
-    res.status(200).json({ success: true, data: result });
+
+    const rawToken = `bs_live_${crypto.randomBytes(24).toString('hex')}`;
+    const keyPrefix = rawToken.substring(0, 14);
+    const keyHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+    const record = await db.collection('api_keys').create({
+      user_id: req.user.id,
+      name: name.trim(),
+      key_hash: keyHash,
+      key_prefix: keyPrefix,
+      scopes: scopes || ['read', 'write'],
+      is_active: true,
+      last_used_at: null,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'API Key generated. Copy it now, it will never be displayed again.',
+      api_key: rawToken,
+      rawKey: rawToken,
+      key_info: {
+        id: record.id,
+        name: record.name,
+        key_prefix: record.key_prefix,
+        scopes: record.scopes,
+        created_at: record.created_at,
+      },
+    });
   } catch (err) {
     next(err);
   }
-};
+}
 
-export default {
-  listV1Resources,
-  getV1ResourceById,
-  createV1Resource,
-  deleteV1Resource,
-  listV1Groups,
-  getV1GroupById,
-  listV1Sessions,
-  getV1Stats,
-  v1AiExplain,
-  v1AiSummarize,
-  v1AiQuiz,
-};
+export async function revokeKey(req, res, next) {
+  try {
+    const { id } = req.params;
+    const key = await db.collection('api_keys').findById(id);
+    if (!key || key.user_id !== req.user.id) {
+      return res.status(404).json({ success: false, error: 'API key not found.' });
+    }
+
+    await db.collection('api_keys').update(id, { is_active: false });
+    res.json({ success: true, message: 'API key revoked successfully.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Webhooks
+export async function listWebhooks(req, res, next) {
+  try {
+    const webhooks = await db.collection('webhooks').find({ user_id: req.user.id });
+    const deliveries = await db.collection('webhook_deliveries').find();
+
+    const enriched = webhooks.map((webhook) => {
+      const { secret, ...safeWebhook } = webhook;
+      return {
+        ...safeWebhook,
+        delivery_count: deliveries.filter((delivery) => delivery.webhook_id === webhook.id).length,
+      };
+    });
+
+    res.json({ success: true, count: enriched.length, webhooks: enriched });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function createWebhook(req, res, next) {
+  try {
+    const { url, events } = req.body;
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      return res.status(400).json({ success: false, error: 'A valid HTTP/HTTPS webhook URL is required.' });
+    }
+    const hostname = parsedUrl.hostname.toLowerCase();
+    const blockedHost = hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local') ||
+      hostname === '127.0.0.1' || hostname === '::1' || /^10\./.test(hostname) || /^192\.168\./.test(hostname) ||
+      /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(hostname) || hostname === '0.0.0.0';
+    if (!['http:', 'https:'].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password || blockedHost) {
+      return res.status(400).json({ success: false, error: 'Webhook URL must use HTTP/HTTPS and a publicly reachable host.' });
+    }
+
+    const secret = `whsec_${crypto.randomBytes(24).toString('hex')}`;
+    const newWebhook = await db.collection('webhooks').create({
+      user_id: req.user.id,
+      url: url.trim(),
+      secret,
+      events: events && events.length > 0 ? events : ['*'],
+      is_active: true,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Webhook subscription registered.',
+      webhook: newWebhook,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function deleteWebhook(req, res, next) {
+  try {
+    const { id } = req.params;
+    const webhook = await db.collection('webhooks').findById(id);
+    if (!webhook || webhook.user_id !== req.user.id) {
+      return res.status(404).json({ success: false, error: 'Webhook not found.' });
+    }
+
+    await db.collection('webhooks').delete(id);
+    res.json({ success: true, message: 'Webhook deleted successfully.' });
+  } catch (err) {
+    next(err);
+  }
+}

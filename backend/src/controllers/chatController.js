@@ -1,96 +1,62 @@
 import { db } from '../config/db.js';
 
-export const getMessages = (req, res) => {
-  const { id: groupId } = req.params;
+export async function getMessages(req, res, next) {
+  try {
+    const { groupId } = req.params;
+    const messages = await db.collection('chat_messages').find({ group_id: groupId });
+    const profiles = await db.collection('profiles').find();
 
-  const isMember = db.table('group_members').findOne((m) => m.group_id === groupId && m.user_id === req.user.id);
-  if (!isMember && req.user.role !== 'admin') {
-    return res.status(403).json({ success: false, error: 'You must be a member of this study group to view chat.' });
+    const enriched = messages
+      .filter((m) => !m.is_deleted)
+      .map((m) => {
+        const sender = profiles.find((p) => p.id === m.sender_id);
+        return {
+          ...m,
+          content: m.message,
+          sender_name: sender?.full_name || 'Student',
+          sender_avatar: sender?.avatar_url || null,
+        };
+      })
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+
+    res.json({
+      success: true,
+      count: enriched.length,
+      messages: enriched,
+    });
+  } catch (err) {
+    next(err);
   }
+}
 
-  const messages = db.table('chat_messages').find((m) => m.group_id === groupId);
-  // Sort by created_at ascending
-  messages.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+export async function sendMessage(req, res, next) {
+  try {
+    const { groupId } = req.params;
+    const message = req.body.message || req.body.content;
+    const attachment_url = req.body.attachment_url || req.body.attachmentUrl;
 
-  const enriched = messages.map((m) => {
-    const sender = db.table('users').findById(m.sender_id);
-    return {
-      id: m.id,
-      groupId: m.group_id,
-      senderId: m.sender_id,
-      senderName: sender?.full_name || 'Student',
-      senderAvatar: sender?.avatar_url,
-      message: m.is_deleted ? 'This message was deleted' : m.message,
-      attachmentUrl: m.attachment_url,
-      isDeleted: m.is_deleted,
-      createdAt: m.created_at,
-      isMe: m.sender_id === req.user.id,
-    };
-  });
+    if (!message || !message.trim()) {
+      return res.status(400).json({ success: false, error: 'Message cannot be empty.' });
+    }
 
-  res.status(200).json({ success: true, messages: enriched });
-};
+    const newMsg = await db.collection('chat_messages').create({
+      group_id: groupId,
+      sender_id: req.user.id,
+      message: message.trim(),
+      attachment_url: attachment_url || null,
+      is_deleted: false,
+    });
 
-export const sendMessage = (req, res) => {
-  const { id: groupId } = req.params;
-  const { message, attachment_url } = req.body;
-
-  if (!message && !attachment_url) {
-    return res.status(400).json({ success: false, error: 'Message content or attachment is required.' });
+    res.status(201).json({
+      success: true,
+      message: {
+        ...newMsg,
+        content: newMsg.message,
+        sender_name: req.user.full_name,
+        sender_avatar: req.user.avatar_url,
+      },
+    });
+  } catch (err) {
+    next(err);
   }
-
-  const isMember = db.table('group_members').findOne((m) => m.group_id === groupId && m.user_id === req.user.id);
-  if (!isMember && req.user.role !== 'admin') {
-    return res.status(403).json({ success: false, error: 'You must be a group member to send messages.' });
-  }
-
-  const newMessage = db.table('chat_messages').insert({
-    group_id: groupId,
-    sender_id: req.user.id,
-    message: message || '',
-    attachment_url: attachment_url || null,
-    is_deleted: false,
-  });
-
-  const sender = db.table('users').findById(req.user.id);
-
-  res.status(201).json({
-    success: true,
-    message: {
-      id: newMessage.id,
-      groupId: newMessage.group_id,
-      senderId: newMessage.sender_id,
-      senderName: sender?.full_name || 'Student',
-      senderAvatar: sender?.avatar_url,
-      message: newMessage.message,
-      attachmentUrl: newMessage.attachment_url,
-      isDeleted: false,
-      createdAt: newMessage.created_at,
-      isMe: true,
-    },
-  });
-};
-
-export const deleteMessage = (req, res) => {
-  const { id: groupId, messageId } = req.params;
-
-  const msg = db.table('chat_messages').findById(messageId);
-  if (!msg) return res.status(404).json({ success: false, error: 'Message not found.' });
-
-  const isSender = msg.sender_id === req.user.id;
-  const isGroupAdmin = db.table('group_members').findOne((m) => m.group_id === groupId && m.user_id === req.user.id && m.role === 'admin');
-  const isPlatformAdmin = req.user.role === 'admin';
-
-  if (!isSender && !isGroupAdmin && !isPlatformAdmin) {
-    return res.status(403).json({ success: false, error: 'Permission denied to delete this message.' });
-  }
-
-  db.table('chat_messages').update(messageId, { is_deleted: true });
-  res.status(200).json({ success: true, message: 'Message deleted successfully.' });
-};
-
-export default {
-  getMessages,
-  sendMessage,
-  deleteMessage,
-};
+}

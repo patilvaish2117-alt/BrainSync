@@ -1,24 +1,13 @@
-import { Router } from 'express';
-import {
-  getResources,
-  uploadResource,
-  getResourceById,
-  deleteResource,
-  voteResource,
-  recordDownload,
-} from '../controllers/resourceController.js';
-import { authenticateUser } from '../middlewares/auth.js';
+import express from 'express';
+import * as resourceController from '../controllers/resourceController.js';
+import { requireAuth, optionalAuth } from '../middlewares/auth.js';
 import { upload } from '../middlewares/upload.js';
 
-const router = Router();
+const router = express.Router();
 
-router.use(authenticateUser);
-
-router.get('/', getResources);
-router.post('/', upload.single('file'), uploadResource);
-router.get('/:id', getResourceById);
-router.delete('/:id', deleteResource);
-router.post('/:id/vote', voteResource);
-router.post('/:id/download', recordDownload);
+router.get('/', optionalAuth, resourceController.listResources);
+router.post('/', requireAuth, upload.single('file'), resourceController.uploadResource);
+router.post('/:id/vote', requireAuth, resourceController.voteResource);
+router.get('/:id/download', requireAuth, resourceController.downloadResource);
 
 export default router;

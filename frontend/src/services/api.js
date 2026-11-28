@@ -1,57 +1,99 @@
 import axios from 'axios';
-import { formatErrorMessage } from '../utils/errorHelper';
 
-const baseURL = import.meta.env.VITE_API_URL || '/api';
-
-export const api = axios.create({
-  baseURL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api',
+  timeout: 30000,
 });
 
-// Attach Authorization Bearer token to every request
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('brainsync_token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('brainsync_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
 
-// Response error handler
 api.interceptors.response.use(
-  (response) => response,
+  (response) => (response.config.responseType === 'blob' ? response : response.data),
   (error) => {
-    // Normalize error payload so error.response.data.error is always a user-readable string
-    if (error.response && error.response.data) {
-      const data = error.response.data;
-      if (typeof data.error === 'object' && data.error !== null) {
-        data.error = data.error.message || data.error.code || 'Server processing error';
-      } else if (!data.error && typeof data.message === 'string') {
-        data.error = data.message;
-      }
-    }
-
-    if (error.response && error.response.status === 401) {
-      const isAuthCheck = error.config?.url?.includes('/auth/me');
-      if (!isAuthCheck) {
-        localStorage.removeItem('brainsync_token');
-        localStorage.removeItem('brainsync_user');
-        if (
-          window.location.pathname !== '/login' &&
-          window.location.pathname !== '/register' &&
-          window.location.pathname !== '/'
-        ) {
-          window.location.href = '/login';
-        }
-      }
-    }
-    return Promise.reject(error);
+    const message =
+      error.response?.data?.error ||
+      error.response?.data?.message ||
+      error.message ||
+      'An unexpected error occurred.';
+    return Promise.reject(new Error(message));
   }
 );
+
+export const authApi = {
+  login: (data) => api.post('/auth/login', data),
+  register: (data) => api.post('/auth/register', data),
+  getMe: () => api.get('/auth/me'),
+  updateProfile: (data) => api.put('/auth/profile', data),
+};
+
+export const groupApi = {
+  list: (params) => api.get('/groups', { params }),
+  getById: (id) => api.get(`/groups/${id}`),
+  create: (data) => api.post('/groups', data),
+  joinByCode: (data) => api.post('/groups/join-code', data),
+  joinPublic: (id) => api.post(`/groups/${id}/join`),
+  leave: (id) => api.post(`/groups/${id}/leave`),
+};
+
+export const resourceApi = {
+  list: (params) => api.get('/resources', { params }),
+  upload: (formData) =>
+    api.post('/resources', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  vote: (id) => api.post(`/resources/${id}/vote`),
+  download: async (id) => {
+    const response = await api.get(`/resources/${id}/download`, { responseType: 'blob' });
+    const blobUrl = URL.createObjectURL(response.data);
+    const disposition = response.headers['content-disposition'] || '';
+    const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+    const plainName = disposition.match(/filename="?([^";]+)"?/i)?.[1];
+    const fileName = encodedName ? decodeURIComponent(encodedName) : (plainName || `brainsync-resource-${id}`);
+    const anchor = document.createElement('a');
+    anchor.href = blobUrl;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+  },
+};
+
+export const chatApi = {
+  getMessages: (groupId) => api.get(`/chat/${groupId}/messages`),
+  sendMessage: (groupId, data) => api.post(`/chat/${groupId}/messages`, data),
+};
+
+export const discussionApi = {
+  list: (groupId) => api.get(`/discussions/group/${groupId}`),
+  getById: (id) => api.get(`/discussions/${id}`),
+  create: (groupId, data) => api.post(`/discussions/group/${groupId}`, data),
+  addReply: (id, data) => api.post(`/discussions/${id}/replies`, data),
+  acceptReply: (id, replyId) => api.post(`/discussions/${id}/replies/${replyId}/accept`),
+};
+
+export const sessionApi = {
+  list: (params) => api.get('/sessions', { params }),
+  create: (data) => api.post('/sessions', data),
+  rsvp: (id, data) => api.post(`/sessions/${id}/rsvp`, data),
+};
+
+export const v1Api = {
+  tutor: (data) => api.post('/v1/ai/tutor', data),
+  exportGroups: () => api.get('/v1/export/groups'),
+  exportResources: () => api.get('/v1/export/resources'),
+  listKeys: () => api.get('/v1/keys'),
+  createKey: (data) => api.post('/v1/keys', data),
+  revokeKey: (id) => api.delete(`/v1/keys/${id}`),
+  listWebhooks: () => api.get('/v1/webhooks'),
+  createWebhook: (data) => api.post('/v1/webhooks', data),
+  deleteWebhook: (id) => api.delete(`/v1/webhooks/${id}`),
+};
 
 export default api;

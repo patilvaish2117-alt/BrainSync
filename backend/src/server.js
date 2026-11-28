@@ -2,140 +2,99 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import dotenv from 'dotenv';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { config } from './config/env.js';
+import { errorHandler } from './middlewares/errorHandler.js';
+import { setupSwagger } from './docs/swagger.js';
+import { db } from './config/db.js';
 
-import healthRoutes from './routes/healthRoutes.js';
+// Route handlers
 import authRoutes from './routes/authRoutes.js';
 import groupRoutes from './routes/groupRoutes.js';
 import resourceRoutes from './routes/resourceRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import discussionRoutes from './routes/discussionRoutes.js';
-import pomodoroRoutes from './routes/pomodoroRoutes.js';
 import sessionRoutes from './routes/sessionRoutes.js';
-import notificationRoutes from './routes/notificationRoutes.js';
-import reportRoutes from './routes/reportRoutes.js';
-import adminRoutes from './routes/adminRoutes.js';
-import aiRoutes from './routes/aiRoutes.js';
-import webhookRoutes from './routes/webhookRoutes.js';
-import apiKeyRoutes from './routes/apiKeyRoutes.js';
-import v1Routes from './routes/v1/index.js';
-import swaggerUi from 'swagger-ui-express';
-import swaggerDocument from './docs/swagger.js';
-import errorHandler from './middlewares/errorHandler.js';
-import './config/db.js';
-
-dotenv.config();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const UPLOAD_DIR = path.resolve(__dirname, '../../uploads');
+import v1Routes from './routes/v1Routes.js';
 
 const app = express();
-const PORT = process.env.PORT || 5000;
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
 
-// 1. Security Headers (Allow cross-origin resource embedding for PDF / file previews)
-app.use(helmet({
-  crossOriginResourcePolicy: false,
-}));
-
-// 2. CORS configuration
-const allowedOrigins = [
-  CLIENT_URL,
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:3000',
-];
-
+// Security and CORS
 app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(null, true); // Permissive for local student pairing
-      }
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key', 'x-api-key'],
+  helmet({
+    crossOriginResourcePolicy: false,
+    contentSecurityPolicy: false,
   })
 );
 
-// 3. Request Body Parsing
-app.use(express.json({ limit: '25mb' }));
-app.use(express.urlencoded({ extended: true, limit: '25mb' }));
-
-// 4. Static file serving for uploads (PDFs, notes, images)
-app.use('/uploads', express.static(UPLOAD_DIR));
-
-// 5. Rate Limiting (Dev-friendly: 1000 requests per 15 min)
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 1000,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    error: 'Too many requests from this IP, please try again later.',
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || config.clientOrigins.includes(origin)) return callback(null, true);
+    const error = new Error('Origin is not allowed by BrainSync CORS policy.');
+    error.statusCode = 403;
+    return callback(error);
   },
+  credentials: true,
+}));
+
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+
+// Swagger documentation
+setupSwagger(app);
+
+// Platform Health Endpoint
+app.get('/api/health', async (req, res) => {
+  try {
+    await db.ping();
+    return res.json({
+      status: 'healthy',
+      database: 'connected',
+      timestamp: new Date().toISOString(),
+      service: 'BrainSync Student Platform API',
+      version: '1.0.0',
+      environment: config.nodeEnv,
+    });
+  } catch (err) {
+    console.error('[Health] Database check failed:', err.message);
+    return res.status(503).json({
+      status: 'unhealthy',
+      database: 'unavailable',
+      service: 'BrainSync Student Platform API',
+    });
+  }
 });
 
-app.use('/api', limiter);
-
-// 6. Interactive OpenAPI / Swagger Documentation
-app.get('/api/docs/swagger.json', (req, res) => res.json(swaggerDocument));
-app.get('/api/v1/openapi.json', (req, res) => res.json(swaggerDocument));
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
-app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
-
-// 7. REST API Routes
-app.use('/api/v1', v1Routes);
-app.use('/api/health', healthRoutes);
+// Primary Student Application Endpoints
 app.use('/api/auth', authRoutes);
 app.use('/api/groups', groupRoutes);
 app.use('/api/resources', resourceRoutes);
-app.use('/api/ai', aiRoutes);
-app.use('/api/webhooks', webhookRoutes);
-app.use('/api/api-keys', apiKeyRoutes);
-app.use('/api', chatRoutes);
-app.use('/api', discussionRoutes);
-app.use('/api', pomodoroRoutes);
-app.use('/api', sessionRoutes);
-app.use('/api/notifications', notificationRoutes);
-app.use('/api/reports', reportRoutes);
-app.use('/api/admin', adminRoutes);
+app.use('/api/chat', chatRoutes);
+app.use('/api/discussions', discussionRoutes);
+app.use('/api/sessions', sessionRoutes);
 
-// Root fallback route
-app.get('/', (req, res) => {
-  res.status(200).json({
-    name: 'BrainSync Platform API',
-    version: '1.0.0',
-    documentation: '/api-docs',
-    v1_base: '/api/v1',
-    status: 'online',
-  });
+// Developer REST API v1
+const aiTutorLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'AI tutor request limit reached. Please try again later.' },
+});
+app.use('/api/v1/ai/tutor', aiTutorLimiter);
+app.use('/api/v1', v1Routes);
+
+// 404 handler for API routes
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, error: `API endpoint '${req.originalUrl}' not found.` });
 });
 
-// 404 handler for undefined API routes
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    error: `Route not found: ${req.method} ${req.originalUrl}`,
-  });
-});
-
-// 7. Centralized Error Handling Middleware
+// Centralized error handling
 app.use(errorHandler);
 
-// Start Server if not imported by tests
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
-    console.log(`🚀 BrainSync Backend Server listening on http://localhost:${PORT}`);
-    console.log(`📡 Health Check: http://localhost:${PORT}/api/health`);
-    console.log(`🔒 Environment: ${process.env.NODE_ENV || 'development'}`);
+  app.listen(config.port, () => {
+    console.log(`[BrainSync] Server listening on port ${config.port}`);
+    console.log(`[BrainSync] API Docs: http://localhost:${config.port}/api-docs`);
   });
 }
 
