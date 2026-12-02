@@ -4,6 +4,8 @@
 
 BrainSync is a comprehensive, collaborative academic web platform designed for university students and educators to synchronize coursework, share peer-reviewed study notes, prepare for examinations via live study circles, focus together using synchronized Pomodoro timers, leverage Google Gemini AI for conceptual understanding and quizzes, and connect external services via cryptographically secured webhooks and REST APIs.
 
+WEBSITE LINK:https://brain-sync-chi.vercel.app/
+
 ---
 
 ## 🏗️ Architecture & Technology Stack
