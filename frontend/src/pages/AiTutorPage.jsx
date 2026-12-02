@@ -8,9 +8,9 @@ import toast from 'react-hot-toast';
 
 export default function AiTutorPage() {
   const { isAuthenticated } = useAuth();
-  const [prompt, setPrompt] = useState('Explain how the Raft consensus algorithm handles split-vote scenarios during leader election.');
-  const [subject, setSubject] = useState('Distributed Systems');
-  const [topic, setTopic] = useState('Consensus Algorithms');
+  const [prompt, setPrompt] = useState('');
+  const [subject, setSubject] = useState('');
+  const [topic, setTopic] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [unconfiguredNotice, setUnconfiguredNotice] = useState(null);
@@ -28,7 +28,11 @@ export default function AiTutorPage() {
       setResult(null);
       setUnconfiguredNotice(null);
 
-      const res = await v1Api.tutor({ prompt: prompt.trim(), subject, topic });
+      const res = await v1Api.tutor({
+        prompt: prompt.trim(),
+        subject: subject.trim() || undefined,
+        topic: topic.trim() || undefined,
+      });
       if (res.success && res.answer) {
         setResult(res.answer);
       }
@@ -116,7 +120,6 @@ export default function AiTutorPage() {
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="e.g. Distributed Systems"
                 className="w-full px-4 py-2.5 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400"
               />
             </div>
@@ -126,7 +129,6 @@ export default function AiTutorPage() {
                 type="text"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                placeholder="e.g. Consensus Algorithms"
                 className="w-full px-4 py-2.5 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400"
               />
             </div>
@@ -139,7 +141,7 @@ export default function AiTutorPage() {
               required
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Ask for an intuitive explanation, algorithm step-by-step trace, or exam pitfalls..."
+              placeholder="Ask anything about your studies..."
               className="w-full px-4 py-2.5 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 font-sans"
             />
           </div>

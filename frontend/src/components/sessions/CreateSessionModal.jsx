@@ -93,7 +93,6 @@ export const CreateSessionModal = ({ isOpen, onClose, groupId, onSessionCreated 
               name="title"
               value={formData.title}
               onChange={handleChange}
-              placeholder="e.g. Chapter 4 Quiz Review & Problem Set"
               className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
               required
             />

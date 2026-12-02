@@ -557,7 +557,6 @@ def verify_signature(payload_bytes, signature_header, secret):
                   type="text"
                   value={newKeyName}
                   onChange={(e) => setNewKeyName(e.target.value)}
-                  placeholder="e.g. My University LMS Integration"
                   required
                   className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
                 />
@@ -641,7 +640,6 @@ def verify_signature(payload_bytes, signature_header, secret):
                   type="text"
                   value={webhookDesc}
                   onChange={(e) => setWebhookDesc(e.target.value)}
-                  placeholder="e.g. Discord Study Bot Dispatcher"
                   className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
                 />
               </div>

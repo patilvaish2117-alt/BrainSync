@@ -840,7 +840,6 @@ export default function GroupWorkspacePage() {
               required
               value={qTitle}
               onChange={(e) => setQTitle(e.target.value)}
-              placeholder="e.g. How does virtual memory handle page faults?"
               className="w-full px-4 py-2.5 text-xs bg-zinc-950 border border-zinc-800 rounded-xl text-white focus:border-lime-400"
             />
           </div>
@@ -874,7 +873,6 @@ export default function GroupWorkspacePage() {
               required
               value={uploadForm.title}
               onChange={(e) => setUploadForm({ ...uploadForm, title: e.target.value })}
-              placeholder="e.g. Distributed Consensus Summary"
               className="w-full px-4 py-2.5 text-xs bg-zinc-950 border border-zinc-800 rounded-xl text-white focus:border-lime-400"
             />
           </div>
@@ -933,7 +931,6 @@ export default function GroupWorkspacePage() {
               required
               value={sessionForm.title}
               onChange={(e) => setSessionForm({ ...sessionForm, title: e.target.value })}
-              placeholder="e.g. Raft Consensus Algorithm Discussion"
               className="w-full px-4 py-2.5 text-xs bg-zinc-950 border border-zinc-800 rounded-xl text-white focus:border-lime-400"
             />
           </div>
@@ -964,6 +961,7 @@ export default function GroupWorkspacePage() {
               type="url"
               value={sessionForm.meeting_link}
               onChange={(e) => setSessionForm({ ...sessionForm, meeting_link: e.target.value })}
+              placeholder="https://meet.google.com/..."
               className="w-full px-4 py-2 text-xs bg-zinc-950 border border-zinc-800 rounded-xl text-white"
             />
           </div>

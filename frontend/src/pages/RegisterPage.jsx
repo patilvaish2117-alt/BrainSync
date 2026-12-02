@@ -75,7 +75,7 @@ export default function RegisterPage() {
                 name="full_name"
                 value={formData.full_name}
                 onChange={handleChange}
-                placeholder="e.g. Vaishnavi Patil"
+                placeholder="Enter your full name"
                 className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
               />
             </div>
@@ -91,7 +91,7 @@ export default function RegisterPage() {
                 name="email"
                 value={formData.email}
                 onChange={handleChange}
-                placeholder="student@university.edu"
+                placeholder="Enter your email address"
                 className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
               />
             </div>
@@ -107,7 +107,6 @@ export default function RegisterPage() {
                   name="college"
                   value={formData.college}
                   onChange={handleChange}
-                  placeholder="e.g. SVYASA University"
                   className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
                 />
               </div>
@@ -122,7 +121,6 @@ export default function RegisterPage() {
                   name="branch"
                   value={formData.branch}
                   onChange={handleChange}
-                  placeholder="e.g. Computer Science"
                   className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
                 />
               </div>
@@ -154,7 +152,7 @@ export default function RegisterPage() {
                   name="password"
                   value={formData.password}
                   onChange={handleChange}
-                  placeholder="At least 6 characters"
+                  placeholder="Create a password"
                   className="w-full pl-10 pr-4 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
                 />
               </div>
@@ -168,7 +166,6 @@ export default function RegisterPage() {
               name="bio"
               value={formData.bio}
               onChange={handleChange}
-              placeholder="e.g. Preparing for GATE / Operating Systems focus."
               className="w-full px-3 py-2 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
             />
           </div>

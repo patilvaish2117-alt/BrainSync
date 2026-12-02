@@ -439,7 +439,6 @@ export default function ProfilePage() {
                 required
                 value={keyName}
                 onChange={(e) => setKeyName(e.target.value)}
-                placeholder="e.g. Student CLI Tool"
                 className="w-full px-4 py-2 text-xs bg-zinc-950 border border-zinc-800 rounded-xl text-white focus:border-lime-400"
               />
             </div>

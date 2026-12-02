@@ -192,7 +192,6 @@ export const AdminReportsPage = () => {
             <textarea
               value={resolutionNotes}
               onChange={(e) => setResolutionNotes(e.target.value)}
-              placeholder="e.g. Verified document complies with guidelines, dismissed warning..."
               rows={3}
               className="w-full p-3 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800"
             />

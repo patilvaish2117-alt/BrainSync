@@ -99,7 +99,6 @@ export const SettingsPage = () => {
               name="college"
               value={formData.college}
               onChange={handleChange}
-              placeholder="e.g. National Institute of Technology"
               className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
             />
           </div>
@@ -118,7 +117,6 @@ export const SettingsPage = () => {
                 name="branch"
                 value={formData.branch}
                 onChange={handleChange}
-                placeholder="e.g. Computer Science & Engineering"
                 className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
               />
             </div>
@@ -155,7 +153,6 @@ export const SettingsPage = () => {
             name="bio"
             value={formData.bio}
             onChange={handleChange}
-            placeholder="e.g. Preparing for GATE 2027 and focusing on Distributed Algorithms and Cloud Computing..."
             rows={3}
             className="w-full p-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
           />

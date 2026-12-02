@@ -194,7 +194,6 @@ export const UploadResourcePage = () => {
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Operating Systems - Virtual Memory & Page Replacement Cheatsheet"
             required
             className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
           />

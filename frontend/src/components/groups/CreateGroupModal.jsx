@@ -45,7 +45,6 @@ export const CreateGroupModal = ({ isOpen, onClose, onCreated }) => {
           <input
             type="text"
             required
-            placeholder="e.g., CS301 - Operating Systems Study Circle"
             value={formData.name}
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
             className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
@@ -59,7 +58,6 @@ export const CreateGroupModal = ({ isOpen, onClose, onCreated }) => {
           <input
             type="text"
             required
-            placeholder="e.g., Operating Systems, Machine Learning, Calculus"
             value={formData.subject}
             onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
             className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"

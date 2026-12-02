@@ -256,7 +256,6 @@ export default function ResourcesPage() {
               required
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="e.g. Operating Systems Paging Notes"
               className="w-full px-4 py-2.5 text-xs bg-zinc-950 border border-zinc-800 rounded-xl text-white focus:border-lime-400"
             />
           </div>
@@ -269,7 +268,6 @@ export default function ResourcesPage() {
                 required
                 value={form.subject}
                 onChange={(e) => setForm({ ...form, subject: e.target.value })}
-                placeholder="e.g. Operating Systems"
                 className="w-full px-4 py-2.5 text-xs bg-zinc-950 border border-zinc-800 rounded-xl text-white focus:border-lime-400"
               />
             </div>

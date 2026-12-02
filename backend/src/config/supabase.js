@@ -42,3 +42,24 @@ if (config.nodeEnv === 'test' && process.env.FORCE_SUPABASE_TEST !== 'true') {
 export const supabase = supabaseClient;
 export const supabaseAdmin = supabaseClient;
 export const isSupabaseLive = Boolean(supabaseClient);
+
+/**
+ * Creates a fresh, ephemeral Supabase client for auth OTP/recovery calls so
+ * user-scoped sessions from verifyOtp never mutate the shared service-role client.
+ */
+export function createRecoveryAuthClient() {
+  if (!supabaseClient) return null;
+  return createClient(config.supabaseUrl, config.supabaseServiceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+    global: {
+      fetch: (url, options = {}) => fetch(url, {
+        ...options,
+        signal: options.signal || AbortSignal.timeout(10000),
+      }),
+    },
+  });
+}

@@ -56,7 +56,6 @@ export default function CreateGroupPage() {
               required
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="e.g. Distributed Computing & Cloud Systems"
               className="w-full px-4 py-2.5 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
             />
           </div>
@@ -68,7 +67,6 @@ export default function CreateGroupPage() {
               required
               value={formData.subject}
               onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-              placeholder="e.g. Operating Systems / Algorithms"
               className="w-full px-4 py-2.5 text-xs bg-zinc-900 border border-zinc-800 rounded-xl text-white focus:border-lime-400 focus:ring-1 focus:ring-lime-400"
             />
           </div>

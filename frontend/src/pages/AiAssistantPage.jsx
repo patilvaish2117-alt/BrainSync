@@ -22,7 +22,7 @@ export const AiAssistantPage = () => {
 
   // 1. Concept Explainer State
   const [question, setQuestion] = useState('');
-  const [subject, setSubject] = useState('Operating Systems');
+  const [subject, setSubject] = useState('');
   const [context, setContext] = useState('');
   const [explaining, setExplaining] = useState(false);
   const [explanationResult, setExplanationResult] = useState(null);
@@ -30,14 +30,14 @@ export const AiAssistantPage = () => {
   // 2. Notes Summarizer State
   const [notesText, setNotesText] = useState('');
   const [notesTitle, setNotesTitle] = useState('');
-  const [notesSubject, setNotesSubject] = useState('Computer Science');
+  const [notesSubject, setNotesSubject] = useState('');
   const [targetLength, setTargetLength] = useState('concise');
   const [summarizing, setSummarizing] = useState(false);
   const [summaryResult, setSummaryResult] = useState(null);
 
   // 3. Practice Quiz State
   const [quizTopic, setQuizTopic] = useState('');
-  const [quizSubject, setQuizSubject] = useState('Operating Systems');
+  const [quizSubject, setQuizSubject] = useState('');
   const [quizCount, setQuizCount] = useState(3);
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
   const [quizResult, setQuizResult] = useState(null);
@@ -52,12 +52,6 @@ export const AiAssistantPage = () => {
     setCopied(true);
     toast.success('Copied to clipboard!');
     setTimeout(() => setCopied(false), 2000);
-  };
-
-  // Preset question loader
-  const handlePresetQuestion = (q, s) => {
-    setQuestion(q);
-    setSubject(s);
   };
 
   // Submit Explainer
@@ -212,32 +206,6 @@ export const AiAssistantPage = () => {
               </p>
             </div>
 
-            {/* Quick Preset Ideas */}
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-semibold text-slate-500">Quick ideas:</span>
-              <button
-                type="button"
-                onClick={() => handlePresetQuestion('Explain Virtual Memory and Translation Lookaside Buffer (TLB)', 'Operating Systems')}
-                className="px-2.5 py-1 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 rounded-lg text-slate-700 transition-colors"
-              >
-                Virtual Memory & TLB
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePresetQuestion('Explain Raft Consensus Algorithm leader election and log replication', 'Distributed Systems')}
-                className="px-2.5 py-1 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 rounded-lg text-slate-700 transition-colors"
-              >
-                Raft Consensus
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePresetQuestion('How does Backpropagation calculate gradients in a deep neural network?', 'Machine Learning')}
-                className="px-2.5 py-1 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 rounded-lg text-slate-700 transition-colors"
-              >
-                Neural Net Backprop
-              </button>
-            </div>
-
             <form onSubmit={handleExplain} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-2">
@@ -248,7 +216,7 @@ export const AiAssistantPage = () => {
                     type="text"
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
-                    placeholder="e.g. How does Banker's Algorithm prevent deadlock in operating systems?"
+                    placeholder="Ask anything about your studies..."
                     required
                     className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
                   />
@@ -263,6 +231,7 @@ export const AiAssistantPage = () => {
                     onChange={(e) => setSubject(e.target.value)}
                     className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 bg-white"
                   >
+                    <option value="">Select subject</option>
                     <option value="Operating Systems">Operating Systems</option>
                     <option value="Machine Learning">Machine Learning</option>
                     <option value="Distributed Systems">Distributed Systems</option>
@@ -280,7 +249,6 @@ export const AiAssistantPage = () => {
                 <textarea
                   value={context}
                   onChange={(e) => setContext(e.target.value)}
-                  placeholder="e.g. Include a C++ code implementation and numerical walkthrough with 3 processes."
                   rows={2}
                   className="w-full p-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
                 />
@@ -354,7 +322,6 @@ export const AiAssistantPage = () => {
                     type="text"
                     value={notesTitle}
                     onChange={(e) => setNotesTitle(e.target.value)}
-                    placeholder="e.g. Chapter 4: Memory Paging"
                     className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
                   />
                 </div>
@@ -367,7 +334,6 @@ export const AiAssistantPage = () => {
                     type="text"
                     value={notesSubject}
                     onChange={(e) => setNotesSubject(e.target.value)}
-                    placeholder="e.g. Operating Systems"
                     className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
                   />
                 </div>
@@ -466,7 +432,6 @@ export const AiAssistantPage = () => {
                     type="text"
                     value={quizTopic}
                     onChange={(e) => setQuizTopic(e.target.value)}
-                    placeholder="e.g. Process Scheduling & Round Robin Algorithm"
                     required
                     className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
                   />
