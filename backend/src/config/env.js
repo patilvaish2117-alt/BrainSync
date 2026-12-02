@@ -21,7 +21,7 @@ const defaultOrigins = 'http://localhost:5173,http://localhost:5174,http://127.0
 const rawOrigins = process.env.CLIENT_URL ? `${process.env.CLIENT_URL},${defaultOrigins}` : defaultOrigins;
 const clientOrigins = rawOrigins
   .split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter((origin, index, self) => Boolean(origin) && self.indexOf(origin) === index);
 
 if (nodeEnv === 'production' && clientOrigins.length === 0) {
@@ -37,7 +37,7 @@ export const config = {
   nodeEnv,
   clientOrigins,
   jwtSecret,
-  geminiApiKey: process.env.GEMINI_API_KEY || '',
+  geminiApiKey: (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim(),
   supabaseUrl,
   supabaseServiceKey: (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
   rateLimitWindowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000', 10),

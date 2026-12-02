@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { v1Api } from '../services/api';
-import { Sparkles, Brain, AlertCircle, ArrowRight, ExternalLink } from 'lucide-react';
+import { Sparkles, Brain, AlertCircle, ArrowRight, ExternalLink, LogIn } from 'lucide-react';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import toast from 'react-hot-toast';
 
 export default function AiTutorPage() {
+  const { isAuthenticated } = useAuth();
   const [prompt, setPrompt] = useState('Explain how the Raft consensus algorithm handles split-vote scenarios during leader election.');
   const [subject, setSubject] = useState('Distributed Systems');
   const [topic, setTopic] = useState('Consensus Algorithms');
@@ -14,6 +17,10 @@ export default function AiTutorPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!isAuthenticated) {
+      toast.error('Please log in with your student account to consult the AI academic tutor.');
+      return;
+    }
     if (!prompt.trim()) return;
 
     try {
@@ -74,6 +81,28 @@ export default function AiTutorPage() {
               </a>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Auth Banner */}
+      {!isAuthenticated && (
+        <div className="p-4 sm:p-5 bg-zinc-950 border border-zinc-800 rounded-2xl mb-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-lime-400/10 border border-lime-400/20 text-lime-400 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-white">Student Account Required</h4>
+              <p className="text-[11px] text-zinc-400">Sign in to your student account to ask questions and generate AI academic study guides.</p>
+            </div>
+          </div>
+          <Link
+            to="/login"
+            className="px-4 py-2 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl transition-all flex items-center gap-1.5 shrink-0"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            Sign In
+          </Link>
         </div>
       )}
 

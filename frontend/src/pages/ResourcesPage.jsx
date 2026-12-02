@@ -62,6 +62,18 @@ export default function ResourcesPage() {
     }
   };
 
+  const handleDownload = async (id) => {
+    if (!isAuthenticated) {
+      toast.error('Please log in with your student account to download resources');
+      return;
+    }
+    try {
+      await resourceApi.download(id);
+    } catch (err) {
+      toast.error(err.message || 'Download failed');
+    }
+  };
+
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
     if (!form.title.trim() || !form.subject.trim()) {
@@ -220,7 +232,9 @@ export default function ResourcesPage() {
                   <span>{res.upvotes_count || 0}</span>
                 </button>
 
-                <button type="button" onClick={() => resourceApi.download(res.id).catch((err) => toast.error(err.message || 'Download failed.'))}
+                <button
+                  type="button"
+                  onClick={() => handleDownload(res.id)}
                   className="px-4 py-1.5 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl transition-all flex items-center gap-1.5 shadow-sm"
                 >
                   <Download className="w-3.5 h-3.5" />

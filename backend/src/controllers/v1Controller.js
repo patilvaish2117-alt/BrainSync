@@ -1,6 +1,8 @@
 import crypto from 'crypto';
 import { db } from '../config/db.js';
+import { config } from '../config/env.js';
 import * as aiService from '../services/aiService.js';
+import { testWebhook } from '../services/webhookService.js';
 
 export function getV1Root(req, res) {
   res.json({
@@ -36,9 +38,10 @@ export async function handleAiTutor(req, res, next) {
 // Data Export Endpoints
 export async function exportGroups(req, res, next) {
   try {
+    const userId = req.apiKey?.user_id || req.user?.id;
     const allGroups = await db.collection('groups').find();
     const allMemberships = await db.collection('group_members').find();
-    const userMemberships = allMemberships.filter((membership) => membership.user_id === req.apiKey.user_id);
+    const userMemberships = userId ? allMemberships.filter((membership) => membership.user_id === userId) : [];
     const memberGroupIds = new Set(userMemberships.map((membership) => membership.group_id));
     const groups = allGroups.filter((group) => !group.is_private || memberGroupIds.has(group.id));
 
@@ -52,11 +55,16 @@ export async function exportGroups(req, res, next) {
       created_at: g.created_at,
     }));
 
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit = parseInt(req.query.limit, 10);
+    const paginated = limit ? exported.slice((page - 1) * limit, page * limit) : exported;
+
     res.json({
       success: true,
-      count: exported.length,
+      count: paginated.length,
+      pagination: limit ? { page, limit, total: exported.length, pages: Math.ceil(exported.length / limit) } : undefined,
       exported_at: new Date().toISOString(),
-      data: exported,
+      data: paginated,
     });
   } catch (err) {
     next(err);
@@ -65,8 +73,9 @@ export async function exportGroups(req, res, next) {
 
 export async function exportResources(req, res, next) {
   try {
+    const userId = req.apiKey?.user_id || req.user?.id;
     const allResources = await db.collection('resources').find();
-    const memberships = await db.collection('group_members').find({ user_id: req.apiKey.user_id });
+    const memberships = userId ? await db.collection('group_members').find({ user_id: userId }) : [];
     const memberGroupIds = new Set(memberships.map((membership) => membership.group_id));
     const resources = allResources.filter((resource) => !resource.group_id || memberGroupIds.has(resource.group_id));
     const exported = resources.map((r) => ({
@@ -81,11 +90,16 @@ export async function exportResources(req, res, next) {
       created_at: r.created_at,
     }));
 
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit = parseInt(req.query.limit, 10);
+    const paginated = limit ? exported.slice((page - 1) * limit, page * limit) : exported;
+
     res.json({
       success: true,
-      count: exported.length,
+      count: paginated.length,
+      pagination: limit ? { page, limit, total: exported.length, pages: Math.ceil(exported.length / limit) } : undefined,
       exported_at: new Date().toISOString(),
-      data: exported,
+      data: paginated,
     });
   } catch (err) {
     next(err);
@@ -105,7 +119,7 @@ export async function listKeys(req, res, next) {
 
 export async function createKey(req, res, next) {
   try {
-    const { name, scopes } = req.body;
+    const { name, scopes, expires_in_days } = req.body;
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, error: 'Key name is required.' });
     }
@@ -113,6 +127,11 @@ export async function createKey(req, res, next) {
     const rawToken = `bs_live_${crypto.randomBytes(24).toString('hex')}`;
     const keyPrefix = rawToken.substring(0, 14);
     const keyHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+    let expiresAt = null;
+    if (expires_in_days && Number(expires_in_days) > 0) {
+      expiresAt = new Date(Date.now() + Number(expires_in_days) * 86400000).toISOString();
+    }
 
     const record = await db.collection('api_keys').create({
       user_id: req.user.id,
@@ -122,6 +141,7 @@ export async function createKey(req, res, next) {
       scopes: scopes || ['read', 'write'],
       is_active: true,
       last_used_at: null,
+      expires_at: expiresAt,
     });
 
     res.status(201).json({
@@ -129,11 +149,21 @@ export async function createKey(req, res, next) {
       message: 'API Key generated. Copy it now, it will never be displayed again.',
       api_key: rawToken,
       rawKey: rawToken,
+      apiKey: {
+        id: record.id,
+        name: record.name,
+        key: rawToken,
+        key_prefix: record.key_prefix,
+        scopes: record.scopes,
+        expires_at: record.expires_at,
+        created_at: record.created_at,
+      },
       key_info: {
         id: record.id,
         name: record.name,
         key_prefix: record.key_prefix,
         scopes: record.scopes,
+        expires_at: record.expires_at,
         created_at: record.created_at,
       },
     });
@@ -187,9 +217,11 @@ export async function createWebhook(req, res, next) {
       return res.status(400).json({ success: false, error: 'A valid HTTP/HTTPS webhook URL is required.' });
     }
     const hostname = parsedUrl.hostname.toLowerCase();
-    const blockedHost = hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local') ||
+    const blockedHost = config.nodeEnv === 'production' && (
+      hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local') ||
       hostname === '127.0.0.1' || hostname === '::1' || /^10\./.test(hostname) || /^192\.168\./.test(hostname) ||
-      /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(hostname) || hostname === '0.0.0.0';
+      /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(hostname) || hostname === '0.0.0.0'
+    );
     if (!['http:', 'https:'].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password || blockedHost) {
       return res.status(400).json({ success: false, error: 'Webhook URL must use HTTP/HTTPS and a publicly reachable host.' });
     }
@@ -223,6 +255,46 @@ export async function deleteWebhook(req, res, next) {
 
     await db.collection('webhooks').delete(id);
     res.json({ success: true, message: 'Webhook deleted successfully.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function testWebhookDelivery(req, res, next) {
+  try {
+    const { id } = req.params;
+    const webhook = await db.collection('webhooks').findById(id);
+    if (!webhook || webhook.user_id !== req.user.id) {
+      return res.status(404).json({ success: false, error: 'Webhook not found.' });
+    }
+
+    const delivery = await testWebhook(id);
+    res.status(200).json({
+      success: true,
+      message: 'Test ping dispatched.',
+      delivery,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getWebhookDeliveries(req, res, next) {
+  try {
+    const { id } = req.params;
+    const webhook = await db.collection('webhooks').findById(id);
+    if (!webhook || webhook.user_id !== req.user.id) {
+      return res.status(404).json({ success: false, error: 'Webhook not found.' });
+    }
+
+    const allDeliveries = await db.collection('webhook_deliveries').find({ webhook_id: id });
+    allDeliveries.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    res.json({
+      success: true,
+      count: allDeliveries.length,
+      deliveries: allDeliveries.slice(0, 50),
+    });
   } catch (err) {
     next(err);
   }

@@ -1,4 +1,5 @@
 import { db } from '../config/db.js';
+import { dispatchWebhook } from '../services/webhookService.js';
 
 function generateInviteCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -147,6 +148,14 @@ export async function createGroup(req, res, next) {
       role: 'admin',
     });
 
+    dispatchWebhook('group.created', {
+      group_id: newGroup.id,
+      name: newGroup.name,
+      subject: newGroup.subject,
+      creator_id: req.user.id,
+      is_private: newGroup.is_private,
+    });
+
     res.status(201).json({
       success: true,
       message: 'Study group created successfully!',
@@ -201,6 +210,13 @@ export async function joinGroupByCode(req, res, next) {
       role: 'member',
     });
 
+    dispatchWebhook('member.joined', {
+      group_id: group.id,
+      user_id: req.user.id,
+      group_name: group.name,
+      join_method: 'invite_code',
+    });
+
     res.status(201).json({
       success: true,
       message: `You have successfully joined "${group.name}"!`,
@@ -240,6 +256,13 @@ export async function joinPublicGroup(req, res, next) {
       group_id: id,
       user_id: req.user.id,
       role: 'member',
+    });
+
+    dispatchWebhook('member.joined', {
+      group_id: id,
+      user_id: req.user.id,
+      group_name: group.name,
+      join_method: 'public',
     });
 
     res.status(201).json({

@@ -29,6 +29,9 @@ function readStore() {
     if (fs.existsSync(DB_PATH)) {
       const raw = fs.readFileSync(DB_PATH, 'utf-8');
       const parsed = JSON.parse(raw);
+      if (parsed.users && (!parsed.profiles || parsed.profiles.length === 0)) {
+        parsed.profiles = parsed.users;
+      }
       return { ...emptyStore(), ...parsed };
     }
   } catch (err) {
@@ -39,9 +42,7 @@ function readStore() {
 
 function writeStore(data) {
   try {
-    const tempPath = `${DB_PATH}.tmp`;
-    fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf-8');
-    fs.renameSync(tempPath, DB_PATH);
+    fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), 'utf-8');
     localCache = data;
   } catch (err) {
     throw new Error(`[DB] Local development database could not be written: ${err.message}`);

@@ -75,6 +75,9 @@ export default function GroupWorkspacePage() {
   });
 
   const [copiedCode, setCopiedCode] = useState(false);
+  const [joinCodeModalOpen, setJoinCodeModalOpen] = useState(false);
+  const [joinInviteCode, setJoinInviteCode] = useState('');
+  const [joiningGroup, setJoiningGroup] = useState(false);
 
   const fetchGroup = async () => {
     try {
@@ -93,7 +96,7 @@ export default function GroupWorkspacePage() {
   }, [groupId]);
 
   useEffect(() => {
-    if (!groupId) return;
+    if (!groupId || !group?.is_member) return;
     if (activeTab === 'chat') {
       chatApi.getMessages(groupId).then((res) => {
         if (res.success) {
@@ -114,7 +117,7 @@ export default function GroupWorkspacePage() {
         if (res.success) setSessions(res.sessions || []);
       });
     }
-  }, [groupId, activeTab]);
+  }, [groupId, activeTab, group?.is_member]);
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
@@ -173,12 +176,73 @@ export default function GroupWorkspacePage() {
     }
   };
 
+  const handleJoinByCode = async (e) => {
+    e.preventDefault();
+    if (!joinInviteCode.trim()) return;
+    try {
+      setJoiningGroup(true);
+      const res = await groupApi.joinByCode({ invite_code: joinInviteCode.trim() });
+      if (res.success) {
+        toast.success(res.message || 'Joined group successfully!');
+        setJoinCodeModalOpen(false);
+        setJoinInviteCode('');
+        fetchGroup();
+      }
+    } catch (err) {
+      toast.error(err.message || 'Invalid or expired invitation code.');
+    } finally {
+      setJoiningGroup(false);
+    }
+  };
+
+  const handleJoinPublicGroup = async () => {
+    if (!isAuthenticated) {
+      toast.error('Please log in with your student account to join this circle.');
+      return;
+    }
+    try {
+      setJoiningGroup(true);
+      const res = await groupApi.joinPublic(groupId);
+      if (res.success) {
+        toast.success(res.message || 'Joined study circle successfully!');
+        fetchGroup();
+      }
+    } catch (err) {
+      toast.error(err.message || 'Failed to join group');
+    } finally {
+      setJoiningGroup(false);
+    }
+  };
+
+  const handleDownloadResource = async (id) => {
+    if (!isAuthenticated) {
+      toast.error('Please log in with your student account to download resources');
+      return;
+    }
+    try {
+      await resourceApi.download(id);
+    } catch (err) {
+      toast.error(err.message || 'Download failed');
+    }
+  };
+
   const handleAcceptReply = async (replyId) => {
     try {
       const res = await discussionApi.acceptReply(selectedThread.id, replyId);
       if (res.success) {
         toast.success('Solution marked as accepted!');
-        setSelectedThread(res.discussion);
+        setSelectedThread((prev) => ({
+          ...prev,
+          ...res.discussion,
+          is_resolved: true,
+          accepted_reply_id: replyId,
+          replies: (prev?.replies || []).map((rep) =>
+            rep.id === replyId ? { ...rep, is_accepted: true } : { ...rep, is_accepted: false }
+          ),
+        }));
+        setDiscussions((prev) =>
+          prev.map((d) => (d.id === selectedThread.id ? { ...d, is_resolved: true } : d))
+        );
       }
     } catch (err) {
       toast.error(err.message || 'Only question author can accept solution');
@@ -314,13 +378,34 @@ export default function GroupWorkspacePage() {
           </div>
 
           <div className="flex items-center gap-3">
-            {group.is_member && !group.is_creator && (
-              <button
-                onClick={handleLeaveGroup}
-                className="px-3 py-1.5 text-xs font-bold text-rose-400 hover:bg-rose-500/10 border border-rose-500/20 rounded-xl transition-all"
-              >
-                Leave Circle
-              </button>
+            {!group.is_member ? (
+              group.is_private ? (
+                <button
+                  onClick={() => setJoinCodeModalOpen(true)}
+                  className="px-4 py-2 bg-zinc-900 border border-zinc-800 hover:border-lime-400/50 text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-lime-400" />
+                  Enter Invite Code
+                </button>
+              ) : (
+                <button
+                  onClick={handleJoinPublicGroup}
+                  disabled={joiningGroup}
+                  className="px-4 py-2 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl shadow-md shadow-lime-400/20 transition-all flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  {joiningGroup ? 'Joining Circle...' : 'Join Study Circle'}
+                </button>
+              )
+            ) : (
+              !group.is_creator && (
+                <button
+                  onClick={handleLeaveGroup}
+                  className="px-3 py-1.5 text-xs font-bold text-rose-400 hover:bg-rose-500/10 border border-rose-500/20 rounded-xl transition-all"
+                >
+                  Leave Circle
+                </button>
+              )
             )}
           </div>
         </div>
@@ -356,6 +441,46 @@ export default function GroupWorkspacePage() {
           })}
         </div>
       </div>
+
+      {!group.is_member && activeTab !== 'members' ? (
+        <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-8 sm:p-12 text-center shadow-xl">
+          <div className="w-14 h-14 rounded-2xl bg-lime-400/10 border border-lime-400/20 text-lime-400 flex items-center justify-center mx-auto mb-4">
+            <Users className="w-7 h-7" />
+          </div>
+          <h3 className="text-lg font-black text-white mb-2">Join This Study Circle</h3>
+          <p className="text-xs text-zinc-400 max-w-md mx-auto mb-6 leading-relaxed">
+            {group.is_private
+              ? 'This is a private student group. Enter the invite code shared by the circle creator to access chat, notes, and study sessions.'
+              : 'Become a member of this study circle to participate in group messaging, ask and answer academic questions, upload study guides, and join live study sessions.'}
+          </p>
+          {group.is_private ? (
+            <button
+              onClick={() => setJoinCodeModalOpen(true)}
+              className="inline-flex items-center gap-2 px-6 py-3 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl shadow-lg shadow-lime-400/20 transition-all"
+            >
+              <KeyRound className="w-4 h-4" />
+              Enter Invite Code
+            </button>
+          ) : isAuthenticated ? (
+            <button
+              onClick={handleJoinPublicGroup}
+              disabled={joiningGroup}
+              className="inline-flex items-center gap-2 px-6 py-3 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl shadow-lg shadow-lime-400/20 transition-all disabled:opacity-50"
+            >
+              <Users className="w-4 h-4" />
+              {joiningGroup ? 'Joining Circle...' : 'Join Study Circle'}
+            </button>
+          ) : (
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl shadow-lg shadow-lime-400/20 transition-all"
+            >
+              Log In to Join
+            </Link>
+          )}
+        </div>
+      ) : (
+        <>
 
       {/* Tab 1: Live Chat */}
       {activeTab === 'chat' && (
@@ -602,7 +727,9 @@ export default function GroupWorkspacePage() {
                       <span>{res.upvotes_count || 0}</span>
                     </button>
 
-                    <button type="button" onClick={() => resourceApi.download(res.id).catch((err) => toast.error(err.message || 'Download failed.'))}
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadResource(res.id)}
                       className="px-3.5 py-1.5 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl flex items-center gap-1.5 shadow-xs"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -699,6 +826,8 @@ export default function GroupWorkspacePage() {
             ))}
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* Ask Question Modal */}
@@ -843,6 +972,32 @@ export default function GroupWorkspacePage() {
             className="w-full py-2.5 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl shadow-md"
           >
             Confirm & Schedule
+          </button>
+        </form>
+      </Modal>
+      {/* Join By Code Modal */}
+      <Modal isOpen={joinCodeModalOpen} onClose={() => setJoinCodeModalOpen(false)} title="Join Circle with Invite Code">
+        <form onSubmit={handleJoinByCode} className="space-y-4">
+          <p className="text-xs text-zinc-400">
+            Enter the 6-character invitation code provided by the group creator.
+          </p>
+          <div>
+            <input
+              type="text"
+              maxLength={6}
+              required
+              value={joinInviteCode}
+              onChange={(e) => setJoinInviteCode(e.target.value.toUpperCase())}
+              placeholder="e.g. K9X4M2"
+              className="w-full text-center tracking-widest text-lg font-mono font-black uppercase px-4 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-lime-400 focus:border-lime-400"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={joiningGroup}
+            className="w-full py-2.5 bg-lime-400 hover:bg-lime-300 text-black font-extrabold text-xs rounded-xl shadow-md transition-all disabled:opacity-50"
+          >
+            {joiningGroup ? 'Verifying...' : 'Join Study Circle'}
           </button>
         </form>
       </Modal>

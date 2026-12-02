@@ -15,12 +15,30 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => (response.config.responseType === 'blob' ? response : response.data),
-  (error) => {
-    const message =
-      error.response?.data?.error ||
-      error.response?.data?.message ||
-      error.message ||
-      'An unexpected error occurred.';
+  async (error) => {
+    let message = 'An unexpected error occurred.';
+    if (error.response?.data) {
+      if (typeof error.response.data === 'string') {
+        try {
+          const parsed = JSON.parse(error.response.data);
+          message = parsed.error || parsed.message || error.response.data;
+        } catch {
+          message = error.response.data;
+        }
+      } else if (error.response.data instanceof Blob) {
+        try {
+          const text = await error.response.data.text();
+          const parsed = JSON.parse(text);
+          message = parsed.error || parsed.message || text;
+        } catch {
+          message = error.message || 'Download failed.';
+        }
+      } else {
+        message = error.response.data.error || error.response.data.message || error.message;
+      }
+    } else if (error.message) {
+      message = error.message;
+    }
     return Promise.reject(new Error(message));
   }
 );
@@ -86,14 +104,17 @@ export const sessionApi = {
 
 export const v1Api = {
   tutor: (data) => api.post('/v1/ai/tutor', data),
-  exportGroups: () => api.get('/v1/export/groups'),
-  exportResources: () => api.get('/v1/export/resources'),
+  explain: (data) => api.post('/v1/ai/explain', data),
+  exportGroups: (params) => api.get('/v1/export/groups', { params }),
+  exportResources: (params) => api.get('/v1/export/resources', { params }),
   listKeys: () => api.get('/v1/keys'),
   createKey: (data) => api.post('/v1/keys', data),
   revokeKey: (id) => api.delete(`/v1/keys/${id}`),
   listWebhooks: () => api.get('/v1/webhooks'),
   createWebhook: (data) => api.post('/v1/webhooks', data),
   deleteWebhook: (id) => api.delete(`/v1/webhooks/${id}`),
+  testWebhook: (id) => api.post(`/v1/webhooks/${id}/test`),
+  listWebhookDeliveries: (id) => api.get(`/v1/webhooks/${id}/deliveries`),
 };
 
 export default api;

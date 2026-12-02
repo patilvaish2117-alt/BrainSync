@@ -1,8 +1,16 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { supabase } from '../config/supabase.js';
 import { db } from '../config/db.js';
+import { config } from '../config/env.js';
 import { dispatchWebhook } from '../services/webhookService.js';
 import { hasGroupMembership } from '../middlewares/groupAuth.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const LOCAL_UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
 
 const STORAGE_BUCKET = 'brainsync-resources';
 
@@ -88,7 +96,7 @@ export async function uploadResource(req, res, next) {
     const { title, description, subject, semester, resource_type, group_id } = req.body;
     const file = req.file;
 
-    if (!supabase) {
+    if (!supabase && config.nodeEnv === 'production') {
       return res.status(503).json({ success: false, error: 'File storage is not configured. Please contact the BrainSync administrator.' });
     }
     if (!file) {
@@ -103,17 +111,26 @@ export async function uploadResource(req, res, next) {
 
     const originalName = safeFileName(file.originalname);
     uploadedObjectPath = `${req.user.id}/${crypto.randomUUID()}-${originalName}`;
-    const { error: storageError } = await supabase.storage
-      .from(STORAGE_BUCKET)
-      .upload(uploadedObjectPath, file.buffer, {
-        contentType: file.mimetype || 'application/octet-stream',
-        cacheControl: '3600',
-        upsert: false,
-      });
-    if (storageError) {
-      const error = new Error(`File upload failed: ${storageError.message}`);
-      error.statusCode = 502;
-      throw error;
+
+    if (supabase) {
+      const { error: storageError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(uploadedObjectPath, file.buffer, {
+          contentType: file.mimetype || 'application/octet-stream',
+          cacheControl: '3600',
+          upsert: false,
+        });
+      if (storageError) {
+        const error = new Error(`File upload failed: ${storageError.message}`);
+        error.statusCode = 502;
+        throw error;
+      }
+    } else {
+      if (!fs.existsSync(LOCAL_UPLOADS_DIR)) {
+        fs.mkdirSync(LOCAL_UPLOADS_DIR, { recursive: true });
+      }
+      const localFilePath = path.join(LOCAL_UPLOADS_DIR, path.basename(uploadedObjectPath));
+      fs.writeFileSync(localFilePath, file.buffer);
     }
 
     const newResource = await db.collection('resources').create({
@@ -219,19 +236,25 @@ export async function downloadResource(req, res, next) {
     if (resource.group_id && !(await hasGroupMembership(req.user?.id, resource.group_id))) {
       return res.status(403).json({ success: false, error: 'You must be a group member to download this resource.' });
     }
-    if (!supabase || !resource.storage_path) {
-      return res.status(404).json({ success: false, error: 'The uploaded file is unavailable. Please contact the uploader or administrator.' });
+    let fileBuffer;
+    if (supabase && resource.storage_path) {
+      const { data: fileBlob, error: storageError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .download(resource.storage_path);
+      if (storageError || !fileBlob) {
+        console.error('[Storage] Download failed:', storageError?.message || 'File not found');
+        return res.status(404).json({ success: false, error: 'The uploaded file could not be found in storage.' });
+      }
+      fileBuffer = Buffer.from(await fileBlob.arrayBuffer());
+    } else {
+      const localFileName = path.basename(resource.storage_path || resource.file_name || '');
+      const localFilePath = path.join(LOCAL_UPLOADS_DIR, localFileName);
+      if (fs.existsSync(localFilePath)) {
+        fileBuffer = fs.readFileSync(localFilePath);
+      } else {
+        return res.status(404).json({ success: false, error: 'The uploaded file is unavailable. Please contact the uploader.' });
+      }
     }
-
-    const { data: fileBlob, error: storageError } = await supabase.storage
-      .from(STORAGE_BUCKET)
-      .download(resource.storage_path);
-    if (storageError || !fileBlob) {
-      console.error('[Storage] Download failed:', storageError?.message || 'File not found');
-      return res.status(404).json({ success: false, error: 'The uploaded file could not be found in storage.' });
-    }
-
-    const fileBuffer = Buffer.from(await fileBlob.arrayBuffer());
     await db.collection('resources').update(id, {
       download_count: (resource.download_count || 0) + 1,
     });

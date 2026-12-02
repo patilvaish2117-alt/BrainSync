@@ -1,5 +1,6 @@
 import { db } from '../config/db.js';
 import { hasGroupMembership } from '../middlewares/groupAuth.js';
+import { dispatchWebhook } from '../services/webhookService.js';
 
 export async function listDiscussions(req, res, next) {
   try {
@@ -82,6 +83,13 @@ export async function createDiscussion(req, res, next) {
       content: content.trim(),
       is_resolved: false,
       accepted_reply_id: null,
+    });
+
+    dispatchWebhook('discussion.created', {
+      discussion_id: thread.id,
+      group_id: groupId,
+      title: thread.title,
+      author_id: req.user.id,
     });
 
     res.status(201).json({

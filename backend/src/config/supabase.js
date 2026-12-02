@@ -3,7 +3,10 @@ import { config } from './env.js';
 
 let supabaseClient = null;
 
-if (config.supabaseUrl) {
+if (config.nodeEnv === 'test' && process.env.FORCE_SUPABASE_TEST !== 'true') {
+  // In test mode, use the local mock/store so integration tests execute fast and offline
+  console.log('[Supabase] Test environment active. Using local integration data store.');
+} else if (config.supabaseUrl) {
   if (!config.supabaseUrl.startsWith('https://')) {
     throw new Error('SUPABASE_URL must be a valid HTTPS project URL.');
   }

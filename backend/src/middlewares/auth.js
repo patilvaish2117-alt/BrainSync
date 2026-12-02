@@ -59,3 +59,6 @@ export async function optionalAuth(req, res, next) {
     return next(err);
   }
 }
+
+// Backward-compatible alias
+export const authenticateUser = requireAuth;

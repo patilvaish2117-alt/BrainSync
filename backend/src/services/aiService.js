@@ -45,24 +45,37 @@ Include:
 3. Concrete practical example or pseudo-code
 4. Common exam pitfalls to avoid`;
 
-    const response = await client.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: systemPrompt,
-    });
+    const candidateModels = [
+      process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
+      'gemini-3.5-flash',
+      'gemini-2.5-flash',
+    ];
 
-    if (response && response.text) {
-      return {
-        success: true,
-        configured: true,
-        answer: response.text,
-        model: 'gemini-2.5-flash',
-      };
+    let lastError = null;
+    for (const model of candidateModels) {
+      try {
+        const response = await client.models.generateContent({
+          model,
+          contents: systemPrompt,
+        });
+
+        if (response && response.text) {
+          return {
+            success: true,
+            configured: true,
+            answer: response.text,
+            model,
+          };
+        }
+      } catch (err) {
+        lastError = err;
+      }
     }
 
     return {
       success: false,
       configured: true,
-      error: 'Received empty response from Gemini model.',
+      error: `Gemini API call failed: ${lastError?.message || 'Received empty response from Gemini model.'}`,
     };
   } catch (err) {
     return {

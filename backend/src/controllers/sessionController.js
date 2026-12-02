@@ -1,5 +1,6 @@
 import { db } from '../config/db.js';
 import { hasGroupMembership } from '../middlewares/groupAuth.js';
+import { dispatchWebhook } from '../services/webhookService.js';
 
 export async function listSessions(req, res, next) {
   try {
@@ -78,6 +79,14 @@ export async function createSession(req, res, next) {
       session_id: newSession.id,
       user_id: req.user.id,
       status: 'going',
+    });
+
+    dispatchWebhook('session.scheduled', {
+      session_id: newSession.id,
+      group_id,
+      title: newSession.title,
+      scheduled_start,
+      creator_id: req.user.id,
     });
 
     res.status(201).json({

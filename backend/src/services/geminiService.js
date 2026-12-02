@@ -1,18 +1,40 @@
 import { GoogleGenAI } from '@google/genai';
-import dotenv from 'dotenv';
-
-dotenv.config();
+import { config } from '../config/env.js';
 
 /**
  * Helper to get an initialized GoogleGenAI instance or null
  */
 const getGeminiClient = () => {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey || apiKey.includes('placeholder') || apiKey.trim() === '') {
+  const apiKey = (config.geminiApiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!apiKey || apiKey.includes('placeholder') || apiKey === '') {
     return null;
   }
-  return new GoogleGenAI({ apiKey: apiKey.trim() });
+  return new GoogleGenAI({ apiKey });
 };
+
+/**
+ * Candidate models with graceful fallback
+ */
+const CANDIDATE_MODELS = [
+  process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-2.5-flash',
+];
+
+async function generateWithFallback(ai, contents) {
+  let lastError = null;
+  for (const model of CANDIDATE_MODELS) {
+    try {
+      const response = await ai.models.generateContent({ model, contents });
+      if (response && response.text) {
+        return { text: response.text, model };
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error('All candidate Gemini models failed.');
+}
 
 /**
  * Explain an academic concept or homework question
@@ -39,18 +61,14 @@ Provide a thorough, well-structured academic explanation formatted in GitHub-fla
 4. **Key Takeaway / Exam Tip**: Common pitfalls, edge cases, or what examiners frequently test.`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    });
-
-    const explanation = response.text || 'Unable to generate explanation at this time.';
+    const { text, model } = await generateWithFallback(ai, prompt);
+    const explanation = text || 'Unable to generate explanation at this time.';
     return {
       success: true,
       question,
       subject: subject || 'General',
       explanation,
-      model: 'gemini-2.5-flash',
+      model,
       timestamp: new Date().toISOString(),
     };
   } catch (error) {
@@ -96,17 +114,14 @@ Format your response in structured Markdown:
 - **Final Exam Cheat-Sheet Takeaways**: 3-5 high-yield points students must remember.`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    });
+    const { text: summary, model } = await generateWithFallback(ai, prompt);
 
     return {
       success: true,
       title: title || 'Study Notes',
       subject: subject || 'General',
-      summary: response.text || 'No summary generated.',
-      model: 'gemini-2.5-flash',
+      summary: summary || 'No summary generated.',
+      model,
       timestamp: new Date().toISOString(),
     };
   } catch (error) {
@@ -151,12 +166,9 @@ CRITICAL REQUIREMENT: Return ONLY valid JSON in the exact schema below, with no 
 }`;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    });
+    const { text: rawText, model } = await generateWithFallback(ai, prompt);
 
-    let raw = response.text || '{}';
+    let raw = rawText || '{}';
     // Clean potential markdown backticks
     raw = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
 
@@ -176,7 +188,7 @@ CRITICAL REQUIREMENT: Return ONLY valid JSON in the exact schema below, with no 
     return {
       success: true,
       ...parsed,
-      model: 'gemini-2.5-flash',
+      model,
       timestamp: new Date().toISOString(),
     };
   } catch (error) {

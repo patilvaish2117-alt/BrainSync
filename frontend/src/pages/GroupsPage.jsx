@@ -188,7 +188,7 @@ export default function GroupsPage() {
                   to={`/groups/${group.id}`}
                   className="px-4 py-2 bg-zinc-900 group-hover:bg-lime-400 group-hover:text-black text-zinc-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
                 >
-                  Enter Workspace
+                  {group.is_member ? 'Enter Workspace' : 'View & Join'}
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>

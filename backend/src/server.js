@@ -14,7 +14,10 @@ import resourceRoutes from './routes/resourceRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import discussionRoutes from './routes/discussionRoutes.js';
 import sessionRoutes from './routes/sessionRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
 import v1Routes from './routes/v1Routes.js';
+import apiKeyRoutes from './routes/apiKeyRoutes.js';
+import webhookRoutes from './routes/webhookRoutes.js';
 
 const app = express();
 
@@ -71,6 +74,9 @@ app.use('/api/resources', resourceRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/discussions', discussionRoutes);
 app.use('/api/sessions', sessionRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/webhooks', webhookRoutes);
+app.use('/api/api-keys', apiKeyRoutes);
 
 // Developer REST API v1
 const aiTutorLimiter = rateLimit({
